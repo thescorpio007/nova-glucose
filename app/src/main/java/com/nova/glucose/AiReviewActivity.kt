@@ -154,7 +154,7 @@ Rules: ${AiData.OPEN_DATA} Do not diagnose. Do not invent data; if the data does
         convo.removeAllViews()
         val c = conv
         if (coach && (c == null || c.turns.isEmpty())) {
-            convo.addView(Ui.text(this, "Talk with Nova AI about her readings and progress: it sees every reading, meal, insulin dose (I and LI), incident and watch day, and what is happening right now. Ask anything — how this week compares, what to watch tonight, ideas for school days, questions for the doctor.", 14f, Ui.MUTED))
+            convo.addView(Ui.text(this, "Talk with Nova AI about her readings and progress: it sees every reading, meal, insulin dose (R and L), incident and watch day, and what is happening right now. Ask anything — how this week compares, what to watch tonight, ideas for school days, questions for the doctor.", 14f, Ui.MUTED))
             status.text = ""; askRow.visibility = android.view.View.VISIBLE; actions.visibility = android.view.View.GONE; return
         }
         if (c == null || c.turns.isEmpty()) {

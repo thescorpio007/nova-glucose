@@ -77,7 +77,8 @@ object Updater {
     private fun setStatus(c: Context, s: String) { sp(c).edit().putString("status", s).apply() }
 
     // ---------------------------------------------------------------- settings of this phone (⬆ Updates)
-    fun everyH(c: Context) = sp(c).getInt("every_h", 3)
+    /** The patient's phone always checks every hour; other phones keep their own choice. */
+    fun everyH(c: Context) = if (Store(c).isPatient) 1 else sp(c).getInt("every_h", 3)
     fun setEveryH(c: Context, h: Int) { sp(c).edit().putInt("every_h", h).apply(); schedule(c, force = true) }
     fun autoDl(c: Context) = sp(c).getBoolean("auto_dl", true)
     fun setAutoDl(c: Context, on: Boolean) = sp(c).edit().putBoolean("auto_dl", on).apply()
@@ -86,9 +87,10 @@ object Updater {
 
     /** New defaults forced on every update (family's choice): check every 3 h, download automatically. */
     fun applyOnUpdate(c: Context) {
-        sp(c).edit().putInt("every_h", 3).putBoolean("auto_dl", true).apply()
+        val st = Store(c)
+        if (st.isPatient) sp(c).edit().putBoolean("auto_dl", true).apply()       // her phone: always download and install by itself
+        st.updAutoPatient = true
         schedule(c, force = true)
-        Store(c).updAutoPatient = true
     }
 
     /** As device owner (patient's phone) Nova installs without asking. */
@@ -114,6 +116,13 @@ object Updater {
         val app = c.applicationContext
         Thread {
             try {
+                if (build <= 0) {           // "🔄 Check & install now" from a parent
+                    sp(app).edit().remove("auto_try").apply()
+                    check(app, manual = true)
+                    val r = ready(app)
+                    if (r != null && r.first > current(app)) { if (silentOk(app)) autoInstall(app, "asked by $by") else popup(app, r.first, by) }
+                    return@Thread
+                }
                 if (ready(app)?.first != build && current(app) < build) check(app, manual = true)
                 if (current(app) >= build) return@Thread
                 if (silentOk(app)) autoInstall(app, "asked by $by")

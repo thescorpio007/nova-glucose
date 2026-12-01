@@ -141,7 +141,7 @@ class LogbookActivity : BaseActivity() {
 
             val btns = Ui.row(this)
             btns.addView(Ui.smallButton(this, "✏️ Edit") { EditEntry.open(this, null, m.id) { render() } }, Ui.lp(-2, Ui.dp(this, 36), end = Ui.dp(this, 8)))
-            btns.addView(Ui.smallButton(this, "🗑 Delete") { del("M ${fmt.format(Date(m.ts))} · ${m.title} · ${m.carbText}") {
+            btns.addView(Ui.smallButton(this, "🗑 Delete") { del("M ${fmt.format(Date(m.ts))} · ${m.title} · ${m.carbText}", "meals", m.id, m.ts) {
                 db.deleteMeal(m.id); if (m.photo.isNotBlank()) File(m.photo).delete() } }, Ui.lp(-2, Ui.dp(this, 36)))
             card.addView(btns, Ui.lp(top = Ui.dp(this, 8)))
             card.setOnClickListener { EditEntry.open(this, null, m.id) { render() } }
@@ -157,11 +157,12 @@ class LogbookActivity : BaseActivity() {
         }
     }
 
-    private fun del(what: String, go: () -> Unit) = Parent.guard(this, L.s("Enter the PIN to delete an entry.")) {
+    private fun del(what: String, table: String, id: Long, ts: Long, go: () -> Unit) = Parent.guardOwn(this, L.s("Enter the PIN to delete an entry."), table, id, ts) { own ->
         Tr.Builder(this).setTitle("🗑 " + L.s("Delete this entry?")).setMessage(what + "\n\n" + L.s("It is removed from all family phones."))
-            .setPositiveButton("Delete") { _, _ -> go(); FamilySync.kick(this); Ui.toast(this, "Deleted"); render() }.setNegativeButton("Cancel", null).show() }
+            .setPositiveButton("Delete") { _, _ -> go(); if (own) try { Chat.send(this, "🗑 " + L.s("deleted") + ": " + what) } catch (_: Exception) { }
+                FamilySync.kick(this); Ui.toast(this, "Deleted"); render() }.setNegativeButton("Cancel", null).show() }
 
-    /** I (rapid) or LI (long-acting) entry, with ✏️ Edit and 🗑 Delete. */
+    /** R (rapid) or L (long-acting) entry, with ✏️ Edit and 🗑 Delete. */
     private fun doseCard(d: Dose, fmt: java.text.SimpleDateFormat): LinearLayout {
         val st = Store(this); val db = Db.get(this)
         val card = Ui.card(this)
@@ -169,7 +170,7 @@ class LogbookActivity : BaseActivity() {
         val name = if (rapid) st.rapidName.ifBlank { L.s("Rapid insulin") } else st.longName.ifBlank { L.s("Long-acting insulin") }
         val u = if (d.units % 1.0 == 0.0) d.units.toInt().toString() else "%.1f".format(java.util.Locale.US, d.units)
         val sb = android.text.SpannableStringBuilder()
-        val tag = if (rapid) "I" else "LI"
+        val tag = if (rapid) "R" else "L"
         sb.append(tag); sb.setSpan(android.text.style.ForegroundColorSpan(0xFFFF5A5F.toInt()), 0, tag.length, 0)
         sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, tag.length, 0)
         sb.append("  $name · $u u")
@@ -182,7 +183,7 @@ class LogbookActivity : BaseActivity() {
         if (d.note.isNotBlank()) card.addView(Ui.text(this, "Note: ${d.note}", 12f, Ui.MUTED))
         val btns = Ui.row(this)
         btns.addView(Ui.smallButton(this, "✏️ Edit") { EditEntry.open(this, d.id, null) { render() } }, Ui.lp(-2, Ui.dp(this, 36), end = Ui.dp(this, 8)))
-        btns.addView(Ui.smallButton(this, "🗑 Delete") { del("$tag ${fmt.format(Date(d.ts))} · $u u") { db.deleteDose(d.id) } }, Ui.lp(-2, Ui.dp(this, 36)))
+        btns.addView(Ui.smallButton(this, "🗑 Delete") { del("$tag ${fmt.format(Date(d.ts))} · $u u", "insulin", d.id, d.ts) { db.deleteDose(d.id) } }, Ui.lp(-2, Ui.dp(this, 36)))
         card.addView(btns, Ui.lp(top = Ui.dp(this, 8)))
         card.setOnClickListener { EditEntry.open(this, d.id, null) { render() } }
         return card

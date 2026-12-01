@@ -513,7 +513,7 @@ object DoctorReport {
             d.y += 268
             val rows = mutableListOf(listOf("Time", "", "Entry"))
             val ev = mutableListOf<Pair<Long, List<String>>>()
-            doses.forEach { x -> ev += x.ts to listOf(hmf.format(Date(x.ts)), if (x.kind == "rapid") "I" else "L",
+            doses.forEach { x -> ev += x.ts to listOf(hmf.format(Date(x.ts)), if (x.kind == "rapid") "R" else "L",
                 "${if (x.kind == "rapid") st.rapidName.ifBlank { "Rapid insulin" } else st.longName.ifBlank { "Long-acting" }} ${fmt(x.units)} u" +
                     (if (x.waitMin > 0) " · eat after ${x.waitMin} min" else "")) }
             meals.forEach { m -> ev += m.ts to listOf(hmf.format(Date(m.ts)), "M", "${m.title} · ${m.carbText}" + if (m.mgAt > 0) " · glucose ${m.mgAt}" else "") }
@@ -546,8 +546,8 @@ object DoctorReport {
         rs.sortedBy { it.ts }.forEach { q -> if (!first && q.ts - last > 20 * 60_000) first = true; if (first) p.moveTo(x(q.ts), gy(q.mg)) else p.lineTo(x(q.ts), gy(q.mg)); first = false; last = q.ts }
         cv.drawPath(p, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = Color.rgb(30, 30, 30) })
         val mk = paint(7.5f, Color.rgb(220, 60, 60), true)
-        doses.forEach { cv.drawText("I", x(it) - 5, gy(st.low) + 10, mk) }
-        longs.forEach { cv.drawText("LI", x(it) - 5, gy(st.low) + 20, mk) }
+        doses.forEach { cv.drawText("R", x(it) - 5, gy(st.low) + 10, mk) }
+        longs.forEach { cv.drawText("L", x(it) - 5, gy(st.low) + 20, mk) }
         meals.forEach { cv.drawText("M", x(it) + 1, gy(st.low) + 10, mk) }
         // steps
         val sTop = gBot + 18; val sBot = sTop + 34

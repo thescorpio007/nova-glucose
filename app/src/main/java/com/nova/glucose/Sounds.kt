@@ -44,9 +44,9 @@ object Sounds {
             st.setSched("very_high", false)
             if (st.soundFor("very_high").isBlank()) setBuiltin(c, "very_high", "builtin:blip5")
         }
-        // every update, every phone (family's choice): update defaults; patient's phone: "No signal" = Nova Voice, at least 15 s, every 5 min
+        // every update: the patient's phone downloads and installs updates by itself (each phone keeps its own check interval)
         try { Updater.applyOnUpdate(c) } catch (_: Exception) { }
-        st.staleRepeat = 5
+        // patient's phone, every update: "No signal" = Nova Voice (other lines and repeats keep each user's choice)
         if (st.isPatient) { st.staleAlert = true; st.setOn("stale", true); setBuiltin(c, "stale", "builtin:voice") }
         if (prev in 1 until b) try { Updater.notifyUpdated(c, b) } catch (_: Exception) { }
         if (prev in 1 until 67 && b >= 67) st.urgLow = false          // build 67: Low (below 70) becomes a normal alert, once; anyone may tick it urgent again

@@ -26,6 +26,14 @@ object Parent {
     fun unlockFor5() { unlockedUntil = System.currentTimeMillis() + UNLOCK_MS }
 
     /** Runs [action] straight away when unlocked, otherwise after the parent PIN. */
+    /** Patient's phone: her own entry (entered by her, less than 24 h old) can be deleted without the PIN; otherwise as [guard]. */
+    fun guardOwn(a: Activity, what: String, table: String, id: Long, ts: Long, action: (own: Boolean) -> Unit) {
+        val st = Store(a)
+        val own = st.isPatient && System.currentTimeMillis() - ts < 24 * 3600_000L &&
+            Db.get(a).who(table, id).let { w -> w.isBlank() || w == Chat.myName(st) }
+        if (own) action(true) else guard(a, what) { action(false) }
+    }
+
     fun guard(a: Activity, what: String, action: () -> Unit) {
         val st = Store(a)
         if (!locked(st)) action() else ask(a, what) { action() }

@@ -17,7 +17,7 @@ import java.util.Locale
 
 /**
  * 💉 Night Lantus reminder: at the chosen time (20:30 by default) every family phone shows a full-screen pop-up with the
- * usual dose (− / + to change). "✓ Injected" saves it as LI (shared); whoever confirms first counts. Not confirmed:
+ * usual dose (− / + to change). "✓ Injected" saves it as L (shared); whoever confirms first counts. Not confirmed:
  * again every 15 min, "not confirmed yet" after 30 min. A changed dose becomes the usual dose from that day.
  */
 object Lantus {
@@ -149,7 +149,7 @@ class LantusActivity : BaseActivity() {
         r2.addView(Ui.button(this, "Skip tonight") {
             Lantus.setState(this, WatchData.dayKey(Lantus.at(st)), "skip", share = true); FamilySync.kick(this); Sounds.stop(); finish() }, Ui.lp(0, weight = 1f))
         root.addView(r2, Ui.lp(top = Ui.dp(this, 10)))
-        root.addView(Ui.text(this, "Saved as LI on the chart · editable in the history. The family phones see it was given.", 12f, Ui.MUTED)
+        root.addView(Ui.text(this, "Saved as L on the chart · editable in the history. The family phones see it was given.", 12f, Ui.MUTED)
             .apply { gravity = Gravity.CENTER }, Ui.lp(top = Ui.dp(this, 16)))
         upd()
         // another phone confirmed (or skipped): close this pop-up by itself

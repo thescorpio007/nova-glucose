@@ -1715,10 +1715,13 @@ class SettingsActivity : BaseActivity() {
         Updater.status(this).takeIf { it.isNotBlank() }?.let { c1.addView(Ui.text(this, it, 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 6), 0, 0) }) }
 
         val c2 = Ui.card(this); b.addView(c2, Ui.lp(top = Ui.dp(this, 8)))
-        c2.addView(Ui.text(this, "Check for updates every", 14f, Ui.TEXT))
-        val ch = Ui.row(this)
-        listOf(3, 6, 12, 24).forEach { h -> ch.addView(Ui.chip(this, "$h h", Updater.everyH(this) == h) { Updater.setEveryH(this, h); renderUpd() }.apply { tag = "free" }, Ui.lp(-2, -2, end = Ui.dp(this, 6))) }
-        c2.addView(ch, Ui.lp(top = Ui.dp(this, 4)))
+        if (st.isPatient) c2.addView(Ui.text(this, "This phone checks every hour and installs updates by itself.", 14f, Ui.TEXT))
+        else {
+            c2.addView(Ui.text(this, "Check for updates every", 14f, Ui.TEXT))
+            val ch = Ui.row(this)
+            listOf(3, 6, 12, 24).forEach { h -> ch.addView(Ui.chip(this, "$h h", Updater.everyH(this) == h) { Updater.setEveryH(this, h); renderUpd() }.apply { tag = "free" }, Ui.lp(-2, -2, end = Ui.dp(this, 6))) }
+            c2.addView(ch, Ui.lp(top = Ui.dp(this, 4)))
+        }
         c2.addView(switch("⬇ Download updates automatically", Updater.autoDl(this)).apply { tag = "free"; setOnCheckedChangeListener { _, on -> Updater.setAutoDl(this@SettingsActivity, on) } }, Ui.lp(top = Ui.dp(this, 6)))
         val last = Updater.lastCheck(this)
         if (last > 0) { val f = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US)
@@ -1749,6 +1752,8 @@ class SettingsActivity : BaseActivity() {
                         val ok = pb >= want && pb > 0
                         line.addView(Ui.text(this, if (pb <= 0) "build ?" else "build %02d".format(pb) + (if (prb > pb) " · %02d ".format(prb) + L.s("ready") else "") + if (ok) " ✓" else "", 13f, if (ok) Ui.GOOD else Ui.WARN))
                         list.addView(line)
+                        if (!row.m.me && row.patient) list.addView(Ui.smallButton(this, "🔄 " + L.s("Check & install now")) {
+                            Members.askInstall(this, row.m.uid, 0); FamilySync.kick(this); Ui.toast(this, "Sent") }, Ui.lp(-2, Ui.dp(this, 38), top = Ui.dp(this, 2)))
                         if (!row.m.me && pb in 1 until want)
                             list.addView(Ui.smallButton(this, "📲 " + L.s("Install build {0} on this phone").replace("{0}", "%02d".format(want))) {
                                 Members.askInstall(this, row.m.uid, want); FamilySync.kick(this); Ui.toast(this, "Sent") }, Ui.lp(-2, Ui.dp(this, 38), top = Ui.dp(this, 2)))

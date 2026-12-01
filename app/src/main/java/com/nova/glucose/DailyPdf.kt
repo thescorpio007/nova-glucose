@@ -187,8 +187,8 @@ object DailyPdf {
         dash.color = amber; cv.drawLine(r.left, y(st.high), r.right, y(st.high), dash)
         val mark = paint(8f, teal, true)
         meals.forEach { cv.drawText("M", x(it) - 3, r.top + 8, mark) }
-        rapid.forEach { cv.drawText("I", x(it) - 2, r.top + 18, paint(8f, Color.rgb(60, 80, 200), true)) }
-        longs.forEach { cv.drawText("LI", x(it) - 4, r.top + 28, paint(8f, Color.rgb(60, 80, 200), true)) }
+        rapid.forEach { cv.drawText("R", x(it) - 2, r.top + 18, paint(8f, Color.rgb(60, 80, 200), true)) }
+        longs.forEach { cv.drawText("L", x(it) - 2, r.top + 28, paint(8f, Color.rgb(60, 80, 200), true)) }
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = Color.rgb(25, 25, 25) }
         val path = Path(); var prev: Reading? = null
         for (p in rs) {
@@ -197,7 +197,7 @@ object DailyPdf {
         }
         cv.drawPath(path, line)
         cv.drawRect(r, Paint().apply { style = Paint.Style.STROKE; color = Color.argb(60, 0, 0, 0); strokeWidth = 0.6f })
-        cv.drawText("M = meal · I = rapid insulin · LI = long-acting", r.right - 170, r.bottom + 22, lab)
+        cv.drawText("M = meal · R = rapid insulin · L = long-acting", r.right - 170, r.bottom + 22, lab)
         @Suppress("UNUSED_VARIABLE") val unused = Rect()
     }
 }

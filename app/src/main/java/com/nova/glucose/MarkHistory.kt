@@ -27,7 +27,7 @@ object MarkHistory {
     fun legend(prefix: String): CharSequence {
         val sb = SpannableStringBuilder(prefix)
         fun red(s: String) { val a = sb.length; sb.append(s); sb.setSpan(ForegroundColorSpan(RED), a, sb.length, 0); sb.setSpan(StyleSpan(Typeface.BOLD), a, sb.length, 0) }
-        red("M"); sb.append(" = meal · "); red("I"); sb.append(" = rapid insulin · "); red("LI"); sb.append(" = long-acting insulin")
+        red("M"); sb.append(" = meal · "); red("R"); sb.append(" = rapid insulin · "); red("L"); sb.append(" = long-acting insulin")
         return sb
     }
 
@@ -61,11 +61,12 @@ object MarkHistory {
         select = { at ->
             val group = all.filter { e -> when (e) {
                     is Entry.M -> kotlin.math.abs(e.ts - at) <= NEAR
-                    is Entry.I -> e.d.kind == "rapid" && kotlin.math.abs(e.ts - at) <= NEAR
+                    is Entry.I -> kotlin.math.abs(e.ts - at) <= NEAR
                     is Entry.X -> at >= e.i.ts - NEAR && at <= (if (e.i.ongoing) now else e.i.end) + NEAR
-                } }.sortedBy { it.ts }.ifEmpty { all.filter { it.ts == at } }
+                } }.sortedWith(compareBy<Entry>({ if (it.ts == at) 0 else 1 }, { it.ts })).ifEmpty { all.filter { it.ts == at } }
             val hasM = group.any { it is Entry.M }; val hasI = group.any { it is Entry.I }
-            title.text = L.s(if (hasM && hasI) "Meal and insulin" else if (hasM) "Meal" else if (hasI) "Insulin" else "Incident") + " · " + day(at)
+            val first = group.firstOrNull()
+            title.text = L.s(when { first is Entry.I && first.d.kind != "rapid" -> "Long-acting insulin"; hasM && hasI -> "Meal and insulin"; hasM -> "Meal"; hasI -> "Insulin"; else -> "Incident" }) + " · " + day(at)
             details.removeAllViews()
             if (group.isEmpty()) details.addView(Ui.text(a, "Nothing saved at this time.", 13f, Ui.MUTED))
             group.forEach { details.addView(detail(a, it) { reopen(at) }) }
@@ -126,7 +127,7 @@ object MarkHistory {
             is Entry.I -> {
                 val d = e.d
                 val name = if (d.kind == "rapid") st.rapidName.ifBlank { "Rapid insulin" } else st.longName.ifBlank { "Long-acting insulin" }
-                letter(head, if (d.kind == "rapid") "I" else "LI")
+                letter(head, if (d.kind == "rapid") "R" else "L")
                 head.append("  ${hm.format(Date(d.ts))} · ${L.s(name)} · ${units(d.units)} u" + if (d.waitMin > 0) L.s(" · eat after ${d.waitMin} min") else "")
                 listOfNotNull(when { d.carbs > 0 -> "for ${d.carbs} g carbs"; d.correction -> "correction"; d.carbs == Carbs.UNKNOWN -> "meal, carbs unknown"; else -> null }, if (d.mgAt > 0) "glucose then ${d.mgAt} mg/dL" else null,
                     db.who("insulin", d.id).takeIf { it.isNotBlank() }?.let { "by $it" }).takeIf { it.isNotEmpty() }?.let { more += it.joinToString(" · ") { x -> L.s(x) } }
@@ -147,18 +148,22 @@ object MarkHistory {
         more.forEach { box.addView(Ui.text(a, it, 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(a, 3), 0, 0) }) }
         // ✏️ Edit and 🗑 Delete for every entry (delete: confirm, PIN on a locked patient's phone, removed on all family phones)
         val btns = Ui.row(a)
-        fun del(what: String, go: () -> Unit) = Parent.guard(a, L.s("Enter the PIN to delete an entry.")) {
-            Tr.Builder(a).setTitle("🗑 " + L.s("Delete this entry?")).setMessage(what + "\n\n" + L.s("It is removed from all family phones."))
-                .setPositiveButton("Delete") { _, _ -> go(); FamilySync.kick(a); Ui.toast(a, "Deleted"); edited() }.setNegativeButton("Cancel", null).show() }
+        fun del(what: String, table: String = "", id: Long = 0, ts: Long = 0, go: () -> Unit) {
+            val confirm = { own: Boolean -> Tr.Builder(a).setTitle("🗑 " + L.s("Delete this entry?")).setMessage(what + "\n\n" + L.s("It is removed from all family phones."))
+                .setPositiveButton("Delete") { _, _ -> go(); if (own) try { Chat.send(a, "🗑 " + L.s("deleted") + ": " + what) } catch (_: Exception) { }
+                    FamilySync.kick(a); Ui.toast(a, "Deleted"); edited() }.setNegativeButton("Cancel", null).show(); Unit }
+            if (table.isNotBlank()) Parent.guardOwn(a, L.s("Enter the PIN to delete an entry."), table, id, ts) { own -> confirm(own) }
+            else Parent.guard(a, L.s("Enter the PIN to delete an entry.")) { confirm(false) }
+        }
         when (e) {
             is Entry.M -> {
                 btns.addView(Ui.smallButton(a, "✏️ Edit") { EditEntry.open(a, null, e.m.id) { edited() } }, Ui.lp(-2, Ui.dp(a, 36), end = Ui.dp(a, 8)))
-                btns.addView(Ui.smallButton(a, "🗑 Delete") { del("M ${hm.format(Date(e.m.ts))} · ${e.m.title} · ${e.m.carbText}") {
+                btns.addView(Ui.smallButton(a, "🗑 Delete") { del("M ${hm.format(Date(e.m.ts))} · ${e.m.title} · ${e.m.carbText}", "meals", e.m.id, e.m.ts) {
                     Db.get(a).deleteMeal(e.m.id); if (e.m.photo.isNotBlank()) java.io.File(e.m.photo).delete() } }, Ui.lp(-2, Ui.dp(a, 36)))
             }
             is Entry.I -> {
                 btns.addView(Ui.smallButton(a, "✏️ Edit") { EditEntry.open(a, e.d.id, null) { edited() } }, Ui.lp(-2, Ui.dp(a, 36), end = Ui.dp(a, 8)))
-                btns.addView(Ui.smallButton(a, "🗑 Delete") { del((if (e.d.kind == "rapid") "I " else "LI ") + "${hm.format(Date(e.d.ts))} · ${units(e.d.units)} u") {
+                btns.addView(Ui.smallButton(a, "🗑 Delete") { del((if (e.d.kind == "rapid") "R " else "L ") + "${hm.format(Date(e.d.ts))} · ${units(e.d.units)} u", "insulin", e.d.id, e.d.ts) {
                     Db.get(a).deleteDose(e.d.id) } }, Ui.lp(-2, Ui.dp(a, 36)))
             }
             is Entry.X -> {
@@ -177,7 +182,7 @@ object MarkHistory {
         when (e) {
             is Entry.M -> { letter(sb, "M"); sb.append("  ${day(e.ts)} · ${e.m.title}"); right = e.m.carbText }
             is Entry.I -> {
-                letter(sb, if (e.d.kind == "rapid") "I" else "LI")
+                letter(sb, if (e.d.kind == "rapid") "R" else "L")
                 sb.append("  ${day(e.ts)} · " + if (e.d.kind == "rapid") st.rapidName.ifBlank { L.s("Rapid insulin") } else st.longName.ifBlank { L.s("Long-acting insulin") })
                 if (e.d.correction) sb.append(" · " + L.s("correction"))
                 right = "${units(e.d.units)} u"

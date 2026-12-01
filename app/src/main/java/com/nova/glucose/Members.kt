@@ -86,7 +86,7 @@ object Members {
         if (e.has(gid)) return ""
         e.put(gid, JSONObject(item.toString()).apply { remove("t"); remove("g") }); save(c, REQ, e)
         val st = Store(c)
-        if (item.optString("to") == st.syncUid && System.currentTimeMillis() - item.optLong("u") < 3 * 24 * 3600_000L)
+        if (item.optString("to") == st.syncUid && System.currentTimeMillis() - item.optLong("u") < (if (item.optInt("b") <= 0) 30 * 60_000L else 3 * 24 * 3600_000L))
             Updater.requested(c, item.optInt("b"), item.optString("by"))
         return "updreq"
     }

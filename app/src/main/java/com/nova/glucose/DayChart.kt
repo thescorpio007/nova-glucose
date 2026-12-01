@@ -81,8 +81,8 @@ class DayChart(c: Context) : View(c) {
             p.style = Paint.Style.STROKE; p.strokeWidth = dp(2.2f); p.color = Ui.TEXT; cv.drawPath(path, p); p.style = Paint.Style.FILL
         } else cv.drawText(L.s("No glucose readings this day"), left + dp(8f), (gTop + gBot) / 2, txt)
         val mk = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(11f); isFakeBoldText = true; color = GraphView.MARK }
-        doses.forEach { cv.drawText("I", x(it) - dp(8f), gy(low) + dp(14f), mk) }
-        longs.forEach { cv.drawText("LI", x(it) - dp(8f), gy(low) + dp(28f), mk) }
+        doses.forEach { cv.drawText("R", x(it) - dp(8f), gy(low) + dp(14f), mk) }
+        longs.forEach { cv.drawText("L", x(it) - dp(8f), gy(low) + dp(28f), mk) }
         meals.forEach { cv.drawText("M", x(it) + dp(1f), gy(low) + dp(14f), mk) }
 
         // steps

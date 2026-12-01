@@ -28,7 +28,7 @@ class GraphView(c: Context) : View(c) {
     private val slop = android.view.ViewConfiguration.get(c).scaledTouchSlop
     var meals: List<Long> = emptyList()
     var doses: List<Long> = emptyList()
-    var longs: List<Long> = emptyList()      // long-acting insulin: "LI"
+    var longs: List<Long> = emptyList()      // long-acting insulin: "L"
     /** Tap on an M or I mark: time of the meal/dose. */
     var onMark: ((Long) -> Unit)? = null
     var incidents: List<Incident> = emptyList()
@@ -324,9 +324,9 @@ class GraphView(c: Context) : View(c) {
 
         // Meal (M) and rapid insulin (I) marks
         meals.filter { it in t0..t1 }.forEach { cv.drawText("M", x(it) - 5 * d, top - 4 * d, mark) }
-        doses.filter { it in t0..t1 }.forEach { cv.drawText("I", x(it) - 2 * d, top + 10 * d, mark) }
+        doses.filter { it in t0..t1 }.forEach { cv.drawText("R", x(it) - 3 * d, top + 10 * d, mark) }
         longs.filter { it in t0..t1 }.forEach { t -> val near = doses.any { kotlin.math.abs(x(it) - x(t)) < 12 * d }
-            cv.drawText("LI", x(t) - 5 * d + (if (near) 12 * d else 0f), top + 10 * d, mark) }
+            cv.drawText("L", x(t) - 3 * d + (if (near) 12 * d else 0f), top + 10 * d, mark) }
 
         val path = Path()
         var prev: Reading? = null
@@ -352,9 +352,9 @@ class GraphView(c: Context) : View(c) {
         val back = pts.lastOrNull { it.ts <= r.ts - 12 * 60_000L && it.ts >= r.ts - 25 * 60_000L }
         val ch = back?.let { b -> val dm = r.mg - b.mg; val mins = ((r.ts - b.ts) / 60_000).coerceAtLeast(1)
             (if (dm >= 0) "+" else "") + "$dm " + L.s("in {0} min").replace("{0}", "$mins") + " · " + (if (dm >= 0) "+" else "") + "%.1f".format(java.util.Locale.US, dm.toFloat() / mins) + "/min" }
-        val lastMark = (meals.map { it to "M" } + doses.map { it to "I" } + longs.map { it to "LI" }).filter { it.first <= r.ts && r.ts - it.first < 6 * 3600_000L }.maxByOrNull { it.first }
+        val lastMark = (meals.map { it to "M" } + doses.map { it to "R" } + longs.map { it to "L" }).filter { it.first <= r.ts && r.ts - it.first < 6 * 3600_000L }.maxByOrNull { it.first }
         val since = lastMark?.let { (mt, _) ->
-            val tags = (meals.map { it to "M" } + doses.map { it to "I" } + longs.map { it to "LI" }).filter { kotlin.math.abs(it.first - mt) < 15 * 60_000L }.map { it.second }.distinct().sorted().joinToString(" ")
+            val tags = (meals.map { it to "M" } + doses.map { it to "R" } + longs.map { it to "L" }).filter { kotlin.math.abs(it.first - mt) < 15 * 60_000L }.map { it.second }.distinct().sorted().joinToString(" ")
             L.s("{0} min after {1}").replace("{0}", "${(r.ts - mt) / 60_000}").replace("{1}", tags + " " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(mt))) }
         l3 = listOfNotNull(ch, since).joinToString(" · ")
         val ago = ((now - r.ts) / 60_000).let { m -> if (m < 1) "now" else if (m < 60) "$m min ago" else if (m < 48 * 60) "${m / 60} h ${m % 60} min ago" else "${m / 1440} days ago" }
