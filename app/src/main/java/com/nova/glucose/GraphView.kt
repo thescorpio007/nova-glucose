@@ -80,17 +80,43 @@ class GraphView(c: Context) : View(c) {
             return true
         }
     })
+    init { scaler.isQuickScaleEnabled = false }
+    /** Double-tap: zoom ×2 around the tapped spot (down to 30 min). Single tap (confirmed, so it never blocks a double-tap): a letter, an incident or the crosshair. */
     private val taps = android.view.GestureDetector(c, object : android.view.GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: android.view.MotionEvent) = true
         override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
-            if (zoomed) resetZoom() else { val t = timeAt(e.x); val span = (fb - fa) / 4; setView(t - span / 2, t + span / 2) }
+            val t = timeAt(e.x); val span = (t1 - t0) / 2
+            val ratio = ((e.x - gx0) / (gx1 - gx0)).coerceIn(0f, 1f)
+            setView(t - (span * ratio).toLong(), t - (span * ratio).toLong() + span)
             return true
         }
+        override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean {
+            val m = markAt(e.x, e.y)
+            if (m != null) { performClick(); onMark?.invoke(m); return true }
+            if (!zoomed) { incidentAt(e.x, e.y)?.let { performClick(); onIncident?.invoke(it.id) }; return true }
+            cursorT = timeAt(e.x); sticky = true; invalidate(); return true
+        }
     })
+    // two-finger double-tap = back to the full view
+    private var twoDown = 0L; private var twoTapAt = 0L; private var twoMoved = false
+
+    private fun twoFinger(e: android.view.MotionEvent) {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> { parent?.requestDisallowInterceptTouchEvent(true); dragging = false; panning = false
+                if (e.pointerCount == 2) { twoDown = System.currentTimeMillis(); twoMoved = false } }
+            android.view.MotionEvent.ACTION_POINTER_UP -> if (e.pointerCount == 2 && !twoMoved && System.currentTimeMillis() - twoDown < 300) {
+                val now = System.currentTimeMillis()
+                if (now - twoTapAt < 450) { twoTapAt = 0L; resetZoom() } else twoTapAt = now
+            }
+        }
+        if (scaler.isInProgress) twoMoved = true
+    }
 
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
         if (t1 <= t0) return false
-        scaler.onTouchEvent(e); taps.onTouchEvent(e)
-        if (scaler.isInProgress || e.pointerCount > 1) return true
+        scaler.onTouchEvent(e); twoFinger(e)
+        if (e.pointerCount == 1) taps.onTouchEvent(e)
+        if (scaler.isInProgress || e.pointerCount > 1) { parent?.requestDisallowInterceptTouchEvent(true); return true }
         if (zoomed) when (e.actionMasked) {          // zoomed: drag = move earlier / later, tap = crosshair that stays
             android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; panning = false; panFrom = t0; return true }
             android.view.MotionEvent.ACTION_MOVE -> {
@@ -99,13 +125,7 @@ class GraphView(c: Context) : View(c) {
                 if (panning) { val dt = (dx / (gx1 - gx0) * (t1 - t0)).toLong(); setView(panFrom - dt, panFrom - dt + (t1 - t0)) }
                 return true
             }
-            android.view.MotionEvent.ACTION_UP -> {
-                if (!panning && kotlin.math.abs(e.x - downX) < slop && kotlin.math.abs(e.y - downY) < slop) {
-                    val m = markAt(e.x, e.y)
-                    if (m != null) { performClick(); onMark?.invoke(m) } else { cursorT = timeAt(e.x); sticky = true; invalidate() }
-                }
-                panning = false; parent?.requestDisallowInterceptTouchEvent(false); return true
-            }
+            android.view.MotionEvent.ACTION_UP -> { panning = false; parent?.requestDisallowInterceptTouchEvent(false); return true }   // taps: onSingleTapConfirmed
             android.view.MotionEvent.ACTION_CANCEL -> { panning = false; return true }
         }
         when (e.actionMasked) {
@@ -119,13 +139,9 @@ class GraphView(c: Context) : View(c) {
                 return true
             }
             android.view.MotionEvent.ACTION_UP -> {
-                if (dragging) { dragging = false; cursorT = null; showCard(); return true }     // back to live immediately
-                if (kotlin.math.abs(e.x - downX) < slop && kotlin.math.abs(e.y - downY) < slop) {
-                    val m = markAt(e.x, e.y)
-                    val inc = if (m == null) incidentAt(e.x, e.y) else null
-                    if (m != null || inc != null) { performClick(); if (m != null) onMark?.invoke(m) else inc?.let { onIncident?.invoke(it.id) } }
-                }
-                return true
+                if (dragging) { dragging = false; cursorT = null; showCard(); parent?.requestDisallowInterceptTouchEvent(false); return true }     // back to live immediately
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return true                                                    // taps: onSingleTapConfirmed
             }
             android.view.MotionEvent.ACTION_CANCEL -> { dragging = false; cursorT = null; showCard(); return true }
         }
