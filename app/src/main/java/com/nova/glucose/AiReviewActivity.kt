@@ -177,7 +177,7 @@ Rules: ${AiData.OPEN_DATA} Do not diagnose. Do not invent data; if the data does
         val app = applicationContext; val d = days; val lg = revLang()
         Thread {
             try {
-                val a = Providers.ask(st, p, system + "\n" + AiData.audience(st) + (if (lg != "en") "\nWrite the whole review in ${L.name(lg)}, including the two headings." else ""), AiData.period(app, d) + "\n" + AiData.dailyLog(app, 30) + "\n" + AiData.live(app)) { s -> runOnUiThread { status.text = s } }
+                val a = Providers.ask(st, p, system + "\n" + AiData.audience(st) + (if (lg != "en") "\nWrite the whole review in ${L.name(lg)}, including the two headings." else ""), AiData.period(app, d) + "\n" + AiData.dailyLog(app, 30) + "\n" + Forecast.patterns(app, maxOf(d, 14)) + "\n" + AiData.live(app)) { s -> runOnUiThread { status.text = s } }
                 val txt = clean(a)
                 st.aiReview = txt; st.aiReviewTs = System.currentTimeMillis(); st.aiReviewDays = d; st.aiReviewDoneLang = lg
                 val c = AiChats.Conv(java.util.UUID.randomUUID().toString().take(10), System.currentTimeMillis(), d, mutableListOf(false to txt))
@@ -206,7 +206,7 @@ Rules: ${AiData.OPEN_DATA} Do not diagnose. Do not invent data; if the data does
         Thread {
             try {
                 val user = AiData.dailyLog(app) + "\nDetails of the " + (if (c.days == 0) "last 14 days" else "review period") + ":\n" + AiData.period(app, if (c.days == 0) 14 else c.days) +
-                    "\n" + AiData.live(app) + "\n\nThe conversation so far:\n" +
+                    "\n" + Forecast.patterns(app, 14) + "\n" + AiData.live(app) + "\n\nThe conversation so far:\n" +
                     c.turns.dropLast(1).joinToString("\n\n") { (me, t) -> (if (me) "Family: " else "AI: ") + t } + "\n\nNew question from the family: $q"
                 val sys = (if (c.days == 0) Coach.SYSTEM else chatSystem) + (if (imgs.isNotEmpty()) "\n" + Coach.PRODUCTS else "") +
                     (if (simple) "\n" + Coach.SIMPLE else "") + "\n" + AiData.audience(st) + langLine(lg)

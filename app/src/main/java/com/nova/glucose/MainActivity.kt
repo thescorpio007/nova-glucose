@@ -27,6 +27,7 @@ class MainActivity : BaseActivity() {
     private lateinit var value: TextView
     private lateinit var arrow: TextView
     private lateinit var ago: TextView
+    private lateinit var fcStrip: LinearLayout
     private lateinit var error: TextView
     private lateinit var graph: GraphView
     private lateinit var advice: LinearLayout
@@ -279,6 +280,8 @@ class MainActivity : BaseActivity() {
             gravity = Gravity.CENTER; setPadding(Ui.dp(c(), 12), Ui.dp(c(), 8), Ui.dp(c(), 12), Ui.dp(c(), 8))
             background = Ui.round(MEET, Ui.dp(c(), 14).toFloat()); visibility = View.GONE; setOnClickListener { meetingTap() } }
         root.addView(meetStrip, Ui.lp(top = Ui.dp(this, 8)))
+        fcStrip = Ui.col(this).apply { background = Ui.round(Ui.CARD, Ui.dp(c(), 12).toFloat()); setPadding(Ui.dp(c(), 12), Ui.dp(c(), 8), Ui.dp(c(), 12), Ui.dp(c(), 8)); visibility = View.GONE }
+        root.addView(fcStrip, Ui.lp(top = Ui.dp(this, 8)))
 
         error = Ui.text(this, "", 13f, Ui.BAD).apply {
             background = Ui.round(0x22FF6B6B, Ui.dp(c(), 10).toFloat())
@@ -457,6 +460,16 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    /** 🔮 Forecast line and warning under the glucose card. */
+    private fun renderForecast(r: Forecast.Result?) {
+        fcStrip.removeAllViews()
+        if (r == null) { fcStrip.visibility = View.GONE; return }
+        fcStrip.visibility = View.VISIBLE
+        Forecast.warning(r)?.let { fcStrip.addView(Ui.text(this, it, 14.5f, if (r.urgentLowIn != null) Ui.BAD else Ui.WARN, true)) }
+        fcStrip.addView(Ui.text(this, Forecast.line(r), 12.5f, Ui.TEXT))
+        fcStrip.addView(Ui.text(this, L.s("Estimate from the trend, active R and food — not a dose."), 11f, Ui.MUTED))
+    }
+
     private fun renderChart() {
         val mode = st.chartRange
         rangeBtn.text = (ranges.firstOrNull { it.first == mode }?.second ?: "Last 12 hours") + "  ▾"
@@ -472,7 +485,11 @@ class MainActivity : BaseActivity() {
         graph.doses = allDoses.filter { it.kind == "rapid" }.map { it.ts }
         graph.longs = allDoses.filter { it.kind == "long" }.map { it.ts }
         graph.incidents = db.incidents(a, b)
-        graph.set(mode, a, b, pts)
+        val fc = try { Forecast.compute(this) } catch (_: Exception) { null }
+        renderForecast(fc)
+        val live = offset == 0 && (mode == "12" || mode == "24")
+        graph.forecast = if (live) fc?.points.orEmpty() else emptyList()
+        graph.set(mode, a, if (live && fc != null) b + Forecast.HORIZON * 60_000L else b, pts)
         chartLegend.text = when (mode) {
             "12" -> MarkHistory.legend("Every hour labelled · tap a mark · ")
             "24" -> MarkHistory.legend("From this time yesterday to now · ‹ › 24 h earlier / later · pinch to zoom · tap a mark · ")

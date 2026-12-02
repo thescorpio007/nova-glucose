@@ -113,7 +113,7 @@ object AiData {
 
     /** Full picture for Ask AI and alert tips: last [hours] h of readings every 5 min, statistics, today's food and insulin, incidents. */
     /** Right now: current glucose and trend, readings every 5 min of the last 6 h, meals and doses, eat timer, alarm ringing. */
-    fun live(c: Context): String = "Right now (live):\n" + picture(c, 6) +
+    fun live(c: Context): String = "Right now (live):\n" + picture(c, 6) + (try { Forecast.aiText(c) + "\n" } catch (_: Exception) { "" }) +
         (if (AlarmPlayer.playing) "An alarm is ringing now (${AlarmPlayer.kind}).\n" else "")
 
     fun picture(c: Context, hours: Int = 24): String {

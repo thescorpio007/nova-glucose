@@ -300,6 +300,14 @@ object DoctorReport {
                 .filter { it.isNotBlank() }.joinToString(" · "), paint(8f))
         }
 
+        try {
+            val rp = Forecast.patterns(c, days).lines().filter { it.isNotBlank() }
+            if (rp.size > 1) {
+                h2(doc, "Risk patterns — computed by the app (estimate, not medical advice)")
+                rp.drop(1).take(40).forEach { text(doc, it.trim(), paint(8.5f)) }
+            }
+        } catch (_: Exception) { }
+
         if (st.aiReview.isNotBlank() && st.aiReviewTs >= start) {
             h2(doc, "AI review (${tf.format(Date(st.aiReviewTs))}, ${st.aiReviewDays} day(s)) — not medical advice")
             st.aiReview.lines().filter { it.isNotBlank() }.forEach { text(doc, it.trim(), paint(8.5f)) }

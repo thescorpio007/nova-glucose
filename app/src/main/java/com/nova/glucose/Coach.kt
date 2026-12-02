@@ -70,7 +70,7 @@ Warm and encouraging, honest about problems. "•" bullets under headings.
         Thread {
             try {
                 val lg = st.aiReviewLang.ifBlank { L.lang }
-                val user = AiData.dailyLog(app, 60) + "\nDetails of the last 14 days:\n" + AiData.period(app, 14) + "\n" + AiData.live(app)
+                val user = AiData.dailyLog(app, 60) + "\nDetails of the last 14 days:\n" + AiData.period(app, 14) + "\n" + Forecast.patterns(app, 14) + "\n" + AiData.live(app)
                 val a = Providers.ask(st, p, SYSTEM + "\n" + WEEKLY + "\n" + AiData.audience(st) + (if (lg != "en") "\nWrite everything in ${L.name(lg)}, including the headings." else ""), user)
                 val txt = a.replace(Regex("\\*\\*(.+?)\\*\\*"), "$1").replace(Regex("(?m)^#{1,6}\\s*"), "").replace(Regex("(?m)^\\s*[*-]\\s+"), "• ").trim()
                 val conv = AiChats.Conv(java.util.UUID.randomUUID().toString().take(10), System.currentTimeMillis(), 0, mutableListOf(false to "📈 " + L.s("Weekly progress summary") + "\n\n" + txt))

@@ -127,6 +127,7 @@ class MonitorService : Service() {
             try { Meeting.maybeEnd(this@MonitorService) } catch (_: Exception) { }
             try { Net.maybe(this@MonitorService) } catch (_: Exception) { }
             try { AppGuard.maybe(this@MonitorService) } catch (_: Exception) { }
+            try { Forecast.maybeWarn(this@MonitorService) } catch (_: Exception) { }
             try { Coach.maybeWeekly(this@MonitorService) } catch (_: Exception) { }      // 📈 Sunday summary
             try { LibreLocal.ensure(this@MonitorService) } catch (_: Exception) { }
             try { Bell.maybe(this@MonitorService) } catch (_: Exception) { }

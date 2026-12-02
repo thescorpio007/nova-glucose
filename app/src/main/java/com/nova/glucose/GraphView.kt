@@ -28,6 +28,7 @@ class GraphView(c: Context) : View(c) {
     private val slop = android.view.ViewConfiguration.get(c).scaledTouchSlop
     var meals: List<Long> = emptyList()
     var doses: List<Long> = emptyList()
+    var forecast: List<Forecast.Point> = emptyList()      // 🔮 next 60 min (dotted line + band)
     var longs: List<Long> = emptyList()      // long-acting insulin: "L"
     /** Tap on an M or I mark: time of the meal/dose. */
     var onMark: ((Long) -> Unit)? = null
@@ -353,6 +354,23 @@ class GraphView(c: Context) : View(c) {
         }
         line.strokeWidth = (if (mode == "w" && !zoomed) 1.3f else 2.5f) * d
         cv.drawPath(path, line)
+        // 🔮 forecast: shaded future, band and dotted line from the last reading
+        val lastPt = pts.lastOrNull()
+        if (forecast.isNotEmpty() && lastPt != null) {
+            val fx0 = x(lastPt.ts)
+            fill.color = 0x12FFFFFF; cv.drawRect(fx0, top, right, bottom, fill)
+            val bandP = android.graphics.Path(); bandP.moveTo(fx0, y(lastPt.mg))
+            forecast.forEach { bandP.lineTo(x(it.ts), y(it.hi.coerceIn(minV, maxV))) }
+            forecast.reversed().forEach { bandP.lineTo(x(it.ts), y(it.lo.coerceIn(minV, maxV))) }
+            bandP.close()
+            fill.color = 0x332EC4B6; cv.drawPath(bandP, fill)
+            val fp = android.graphics.Path(); fp.moveTo(fx0, y(lastPt.mg)); forecast.forEach { fp.lineTo(x(it.ts), y(it.mg.coerceIn(minV, maxV))) }
+            val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * d; color = Ui.ACCENT
+                pathEffect = android.graphics.DashPathEffect(floatArrayOf(6 * d, 5 * d), 0f) }
+            cv.drawPath(fp, dash)
+            val lbl = "🔮 " + L.s("forecast"); val lp = Paint(label).apply { color = Ui.ACCENT }
+            if (right - fx0 > lp.measureText(lbl) + 6 * d) cv.drawText(lbl, fx0 + 4 * d, bottom - 4 * d, lp)
+        }
         if (zoomed && span <= 3 * 3600_000L) { dot.color = Ui.TEXT; pts.forEach { cv.drawCircle(x(it.ts), y(it.mg), 2.6f * d, dot) } }
         // Crosshair: live by default, follows the finger while dragging
         val ct = cursorT
