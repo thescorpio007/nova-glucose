@@ -42,6 +42,7 @@ class WakeReceiver : BroadcastReceiver() {
                 Bell.maybe(app)
                 try { Relay.checkStop(app) } catch (_: Exception) { }
                 try { Locate.maybe(app) } catch (_: Exception) { }
+                try { Connector.maybe(app) } catch (_: Exception) { }
             } catch (_: Exception) { }
             finally {
                 Wake.schedule(app)

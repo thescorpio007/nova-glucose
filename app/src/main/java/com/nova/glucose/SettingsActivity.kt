@@ -144,6 +144,7 @@ class SettingsActivity : BaseActivity() {
     private lateinit var guardBox: LinearLayout
     private lateinit var netBox: LinearLayout
     private lateinit var appsBox: LinearLayout
+    private var tcBox: LinearLayout? = null
     private lateinit var updBox: LinearLayout
     private lateinit var llBox: LinearLayout
     private val patientOnly = mutableListOf<View>()
@@ -481,6 +482,13 @@ class SettingsActivity : BaseActivity() {
         appsBox = Ui.card(this)
         root.addView(appsBox)
         renderApps()
+
+        // ---------------------------------------------------------- 🔌 Test connector (family phone only)
+        if (Connector.available(this)) {
+            root.addView(Ui.section(this, "🔌 Test connector"))
+            tcBox = Ui.card(this).also { root.addView(it) }
+            renderTc()
+        }
 
         // ---------------------------------------------------------- Parental control
         root.addView(Ui.section(this, "Parental control"))
@@ -1688,6 +1696,53 @@ class SettingsActivity : BaseActivity() {
             else -> L.s("Choose who uses this phone. Everything is set up for that person.")
         }
         renderGuard()
+    }
+
+    /** 🔌 Test connector: Claude tests Nova on this phone through your private GitHub repository (test tools only). */
+    private fun renderTc() {
+        val b = tcBox ?: return; b.removeAllViews()
+        val on = Connector.on(this)
+        b.addView(Ui.text(this, "Lets Claude test Nova Glucose on this phone through your PRIVATE GitHub repository: Claude writes a request, " +
+            "this phone checks every 2 min, asks you first, and writes the answer back. Test tools only: status, errors, readings, entries, " +
+            "forecast, alarms, sync — names hidden. It never changes alerts or settings and never adds, edits or deletes anything.", 12.5f, Ui.MUTED))
+        val sw = switch(L.s("🔌 Test connector on (switches off by itself after 24 h)"), on)
+        sw.setOnCheckedChangeListener { _, v ->
+            if (v && Connector.token(this).length < 10) { Ui.toast(this, L.s("Paste the GitHub key first.")); renderTc(); return@setOnCheckedChangeListener }
+            Connector.setOn(this, v); renderTc()
+        }
+        b.addView(sw, Ui.lp(top = Ui.dp(this, 6)))
+        if (on) b.addView(Ui.text(this, "✓ " + L.s("On until {0}").replace("{0}", java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(Connector.until(this)))), 13.5f, Ui.GOOD))
+        Connector.status(this).takeIf { it.isNotBlank() }?.let { b.addView(Ui.text(this, it, 12.5f, if (it.startsWith("⚠")) Ui.WARN else Ui.MUTED)) }
+        val al = Connector.allowUntil(this)
+        b.addView(Ui.text(this, if (al > System.currentTimeMillis()) "✋ " + L.s("Allowed without asking until {0}").replace("{0}", java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(al)))
+            else "✋ " + L.s("Asks you before each request (Allow · Allow 1 h · Deny)"), 12.5f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 4), 0, 0) })
+
+        b.addView(Ui.text(this, "Private repository (owner/name)", 13f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 4)) })
+        val repo = Ui.input(this, "owner/repository", multi = false).apply { setText(Connector.repo(context)) }
+        b.addView(repo)
+        b.addView(Ui.text(this, "GitHub key (fine-grained, this repository only, Contents: Read and write)", 13f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 8), 0, Ui.dp(context, 4)) })
+        val key = Ui.input(this, if (Connector.token(this).length >= 10) "•••••• " + L.s("saved — paste a new one to replace") else "github_pat_…", multi = false).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        b.addView(key)
+        val msg = Ui.text(this, "", 12.5f, Ui.MUTED)
+        b.addView(Ui.button(this, L.s("Save & check the repository"), true) {
+            Connector.setRepo(this, repo.text.toString())
+            if (key.text.toString().trim().length >= 10) Connector.setToken(this, key.text.toString())
+            msg.text = "⏳"; msg.setTextColor(Ui.MUTED)
+            Thread {
+                val r = try { Connector.check(this) } catch (e: Exception) { "⚠ " + e.message }
+                runOnUiThread { msg.text = r; msg.setTextColor(if (r.startsWith("✓")) Ui.GOOD else Ui.WARN) }
+            }.start()
+        }, Ui.lp(top = Ui.dp(this, 10)))
+        b.addView(msg, Ui.lp(top = Ui.dp(this, 4)))
+        if (on) b.addView(Ui.button(this, L.s("↻ Check for requests now")) { Connector.maybe(this, force = true); Ui.toast(this, "OK") }, Ui.lp(top = Ui.dp(this, 6)))
+
+        val calls = Connector.calls(this)
+        if (calls.isNotEmpty()) {
+            b.addView(Ui.text(this, L.s("Last requests"), 13f, Ui.TEXT, true).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 2)) })
+            calls.take(8).forEach { b.addView(Ui.text(this, it, 12f, Ui.MUTED)) }
+        }
+        b.addView(Ui.text(this, "Repository folder: glucose/requests → glucose/responses. A public repository is refused; answers older than 7 days are deleted. The key stays on this phone only (not in backups).", 11.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 8), 0, 0) })
     }
 
     /** ⬆ Updates: this phone's update (check interval, automatic download, install), and on family phones each phone's build. */
