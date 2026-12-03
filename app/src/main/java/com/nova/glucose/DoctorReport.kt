@@ -145,7 +145,7 @@ object DoctorReport {
         val rs = raw.groupBy { it.ts / 300_000L }.map { it.value.first() }.sortedBy { it.ts }   // 5-minute samples
         val s = Vault.stats(st, raw)
         val meals = db.meals(100_000).filter { it.ts in start..now }.sortedBy { it.ts }
-        val doses = db.doses(start, now).sortedBy { it.ts }
+        val doses = db.doses(start, now).noDup().sortedBy { it.ts }
         val df = SimpleDateFormat("d MMM yyyy", Locale.US)
         val dfs = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val name = st.patientName.ifBlank { "Glucose" }
@@ -516,7 +516,7 @@ object DoctorReport {
             val w = WatchData.get(c, a)
             val ex = (WatchData.get(c, WatchData.addDays(a, -1)).ex + w.ex).filter { it.b > a && it.a <= b }
             val meals = db.meals(100_000).filter { it.ts in a..b }.sortedBy { it.ts }
-            val doses = db.doses(a, b).sortedBy { it.ts }
+            val doses = db.doses(a, b).noDup().sortedBy { it.ts }
             dayChart(d.cv!!, RectF(M + 24, d.y, W - M, d.y + 250), a, rs, w, WatchData.sleepIn(c, a, b + 1), ex, meals.map { it.ts }, doses.filter { it.kind == "rapid" }.map { it.ts }, st, doses.filter { it.kind == "long" }.map { it.ts }, BasalChanges.list(c))
             d.y += 268
             val rows = mutableListOf(listOf("Time", "", "Entry"))

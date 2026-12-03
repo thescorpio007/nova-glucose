@@ -35,7 +35,7 @@ object AiData {
         val df = SimpleDateFormat("EEE d MMM yyyy", Locale.US)
         fun dayKey(ts: Long) = Vault.dayRange(Calendar.getInstance().apply { timeInMillis = ts }).first
         val rs = db.readings(from, now).groupBy { dayKey(it.ts) }
-        val doses = db.doses(from).groupBy { dayKey(it.ts) }
+        val doses = db.doses(from).noDup().groupBy { dayKey(it.ts) }
         val meals = db.meals(20000).filter { it.ts >= from }.groupBy { dayKey(it.ts) }
         val days = (rs.keys + doses.keys + meals.keys).toSortedSet()
         if (days.isEmpty()) return ""
@@ -98,7 +98,7 @@ object AiData {
         val s = Vault.stats(st, rs)
         val (a, _) = Vault.dayRange(Calendar.getInstance())
         val meals = db.meals(200).filter { it.ts >= a }
-        val doses = db.doses(a)
+        val doses = db.doses(a).noDup()
         val inc = db.incidents(now - 3 * 24 * 3600_000L, now)
         return listOfNotNull(
             if (st.lastTs > 0) "Now ${st.lastMg} ${Libre.trendArrow(st.lastTrend)} · last 24 h: ${rs.groupBy { it.ts / 300_000 }.size} readings (every 5 min)" else "No current reading",
@@ -133,7 +133,7 @@ object AiData {
             val meals = db.meals(300).filter { it.ts >= minOf(a, now - hours * 3600_000L) }.sortedBy { it.ts }
             if (meals.isNotEmpty()) append("Meals (time, food, carbs counted by the family): " + meals.joinToString("; ") {
                 "${hm.format(Date(it.ts))} ${it.title} ${Carbs.ai(it)}" + if (it.mgAt > 0) " (glucose ${it.mgAt} at the meal)" else "" } + "\n")
-            val doses = db.doses(minOf(a, now - hours * 3600_000L)).sortedBy { it.ts }
+            val doses = db.doses(minOf(a, now - hours * 3600_000L)).noDup().sortedBy { it.ts }
             if (doses.isNotEmpty()) append("Insulin given (as entered by the family): " + doseLines(doses, hm) + "\n")
             if (st.eatAt > now) append("An eat timer is running: the patient should start eating at ${hm.format(Date(st.eatAt))}.\n")
             append(Incidents.context(c))
@@ -172,7 +172,7 @@ object AiData {
                         (if (ai != null) ", AI said $ai g" else "") + "\n")
                 }
             }
-            val doses = db.doses(start)
+            val doses = db.doses(start).noDup()
             if (doses.isNotEmpty()) append("Insulin given (as entered by the family): " + doseLines(doses, dhm) + "\n")
             append("Period totals: " + Carbs.counts(meals, doses) + "\n")
             BasalChanges.aiText(c).takeIf { it.isNotBlank() }?.let { append(it) }

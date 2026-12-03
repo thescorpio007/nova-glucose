@@ -212,7 +212,7 @@ object Vault {
 
     private fun exportInsulin(c: Context, r: DocumentFile) {
         val st = Store(c)
-        val list = Db.get(c).doses().sortedBy { it.ts }
+        val list = Db.get(c).doses().noDup().sortedBy { it.ts }
         val d = dir(r, "Insulin")
         val tf = tsF
         val csv = StringBuilder("date_time,type,insulin,units,meal_carbs_g,wait_before_eating_min,glucose_at_dose\n")

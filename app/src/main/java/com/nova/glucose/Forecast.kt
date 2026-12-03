@@ -53,7 +53,7 @@ object Forecast {
             val den = xs.sumOf { (it - mx) * (it - mx) }
             if (den > 0) xs.indices.sumOf { (xs[it] - mx) * (ys[it] - my) } / den else 0.0
         } else 0.0
-        val doses = db.doses(now - DIA.toLong() * 60_000L).filter { it.kind == "rapid" && it.ts <= now }
+        val doses = db.doses(now - DIA.toLong() * 60_000L).noDup().filter { it.kind == "rapid" && it.ts <= now }
         val iob = doses.sumOf { it.units * iobFraction((now - it.ts) / 60_000.0) }
         val iob30 = doses.sumOf { it.units * iobFraction((now + 30 * 60_000L - it.ts) / 60_000.0) }
         val meals = db.meals(60).filter { it.ts in (now - 4 * 3600_000L)..now }
@@ -145,7 +145,7 @@ object Forecast {
         val st = Store(c); val db = Db.get(c); val now = System.currentTimeMillis(); val from = now - days * 24 * 3600_000L
         val rs = db.readings(from, now).sortedBy { it.ts }
         if (rs.size < 10) return ""
-        val doses = db.doses(from - 6 * 3600_000L); val rapid = doses.filter { it.kind == "rapid" }
+        val doses = db.doses(from - 6 * 3600_000L).noDup(); val rapid = doses.filter { it.kind == "rapid" }
         val meals = db.meals(2000).filter { it.ts >= from - 6 * 3600_000L }
         val incs = try { db.incidents(from - 14 * 24 * 3600_000L) } catch (_: Exception) { emptyList() }
         val hm = java.text.SimpleDateFormat("EEE d MMM HH:mm", java.util.Locale.US)

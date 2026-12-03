@@ -67,7 +67,7 @@ object DailyPdf {
         val readings = db.readings(a, b)
         val s = Vault.stats(st, readings)
         val meals = db.meals(100_000).filter { it.ts in a..b }.sortedBy { it.ts }
-        val doses = db.doses(a, b).sortedBy { it.ts }
+        val doses = db.doses(a, b).noDup().sortedBy { it.ts }
         val hm = SimpleDateFormat("HH:mm", Locale.US)
         val doc = Doc(PdfDocument())
         doc.newPage()

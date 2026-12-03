@@ -117,8 +117,10 @@ class InsulinActivity : BaseActivity() {
         lr.addView(Ui.button(this, "💾 Log long-acting dose") {
             val u = lu.text.toString().replace(',', '.').toDoubleOrNull()
             if (u == null || u <= 0 || u > 100) { Ui.toast(this, "Enter the units given (numbers only)"); return@button }
-            Db.get(this).addDose(Dose(0, System.currentTimeMillis(), "long", u, mgAt = mgNow()))
-            exportLater(); Ui.toast(this, "Long-acting dose logged"); renderHistory()
+            Dups.confirm(this, "long", u) {
+                Db.get(this).addDose(Dose(0, System.currentTimeMillis(), "long", u, mgAt = mgNow()))
+                exportLater(); Ui.toast(this, "Long-acting dose logged"); renderHistory()
+            }
         }, Ui.lp(0, weight = 1.4f))
         lc.addView(lr)
         root.addView(lc, Ui.lp(top = Ui.dp(this, 12)))
@@ -152,7 +154,7 @@ class InsulinActivity : BaseActivity() {
     }
 
     /** Rapid insulin still active (last 4 hours). */
-    private fun active(): List<Dose> = Db.get(this).doses(System.currentTimeMillis() - 4 * 3600_000L).filter { it.kind == "rapid" }
+    private fun active(): List<Dose> = Db.get(this).doses(System.currentTimeMillis() - 4 * 3600_000L).noDup().filter { it.kind == "rapid" }
 
     private fun ago(t: Long): String {
         val m = ((System.currentTimeMillis() - t) / 60_000).toInt()
@@ -209,7 +211,7 @@ class InsulinActivity : BaseActivity() {
     private fun recentMealCarbs(): Int? =
         Db.get(this).meals(1).firstOrNull()?.takeIf { System.currentTimeMillis() - it.ts < 45 * 60_000 && it.known }?.carbs
 
-    private fun saveRapid() {
+    private fun saveRapid(checked: Boolean = false) {
         val u = units.text.toString().replace(',', '.').toDoubleOrNull()
         if (u == null || u <= 0 || u > 50) { Ui.toast(this, "Enter the units given"); return }
         val corrNow = Carbs.parse(carbs.text.toString()) == Carbs.CORRECTION
@@ -219,6 +221,7 @@ class InsulinActivity : BaseActivity() {
         if (c == null) { carbs.error = L.s("Grams 1–500, 0 for a correction, or empty if not known"); return }
         val corr = c == Carbs.CORRECTION
         val w = if (corr) 0 else w0
+        if (!checked) { Dups.confirm(this, "rapid", u) { saveRapid(true) }; return }
         val now = System.currentTimeMillis()
         val note = calcNote.takeIf { it.endsWith("= ${Calc.fmt(u)}") } ?: ""
         val db = Db.get(this)
