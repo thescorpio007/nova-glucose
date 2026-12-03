@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 🔌 Test connector (family phone only, off by default): Claude writes a test request into the parents' PRIVATE GitHub repository
- * (glucose/requests/…json); this phone checks it every 2 min, asks the parent on the phone (Allow · Allow 1 h · Deny), runs the TEST
+ * (glucose/requests/…json); this phone checks it every 2 min, asks the parent on the phone (Allow · Deny; no answer in 15 min = No), runs the TEST
  * tool and writes the answer back (glucose/responses/…md). Test tools only — read data, run checks, sync / update check now.
  * It never changes alerts or settings and never enters, edits or deletes meals, doses or anything else. Names are hidden.
  * Refuses a public repository; answers older than 7 days are deleted; switches itself off after 24 h. Designed by A.HAMROUNI
@@ -31,7 +31,7 @@ object Connector {
     private const val ALLOW_UNTIL = "tc_allow_until"; private const val LAST = "tc_last"; private const val STATUS = "tc_status"; private const val CALLS = "tc_calls"
     private const val NOTE = 7990
     const val AUTO_OFF_MS = 24 * 3600_000L
-    const val ASK_TIMEOUT_MS = 30 * 60_000L
+    const val ASK_TIMEOUT_MS = 15 * 60_000L
     private val busy = AtomicBoolean(false)
     private val tf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
 
@@ -141,11 +141,11 @@ object Connector {
                 val req = JSONObject(String(Base64.decode(meta.optString("content").replace("\n", ""), Base64.DEFAULT)))
                 tool = req.optString("tool")
                 val args = req.optJSONObject("args") ?: JSONObject()
-                // ✋ ask the parent before each request (Allow · Allow 1 h · Deny)
+                // ✋ ask the parent before each request (Allow · Deny); no answer in 15 min = No
                 when (decision(c, id, tool)) {
                     "wait" -> { waiting++; continue }
                     "deny" -> answer = "# $id · $tool · ${L.s("DENIED on the phone")} · ${tf.format(Date())}\n\n" + L.s("The parent denied this request.")
-                    "timeout" -> answer = "# $id · $tool · ${L.s("NO ANSWER on the phone")} · ${tf.format(Date())}\n\n" + L.s("Nobody allowed this request within 30 min.")
+                    "timeout" -> answer = "# $id · $tool · ${L.s("NO ANSWER on the phone")} · ${tf.format(Date())}\n\n" + L.s("Nobody allowed this request within 15 min.")
                     else -> {
                         setStatus(c, "⏳ " + L.s("answering") + " $tool…")
                         val body = try { hide(c, run(c, tool, args)) } catch (e: Exception) { "⚠ " + (e.message ?: e.javaClass.simpleName) }
@@ -168,7 +168,6 @@ object Connector {
     /** "go", "deny", "timeout" or "wait" (the question is on the phone). */
     private fun decision(c: Context, id: String, tool: String): String {
         val st = Store(c); val now = System.currentTimeMillis()
-        if (now < allowUntil(c)) return "go"
         when (st.raw.getString("tc_dec_$id", "")) { "allow" -> return "go"; "deny" -> return "deny" }
         val asked = st.raw.getLong("tc_ask_$id", 0L)
         if (asked == 0L) { st.raw.edit().putLong("tc_ask_$id", now).apply(); ask(c, id, tool); return "wait" }
@@ -187,7 +186,6 @@ object Connector {
             nm.notify(NOTE, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(title).setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
                 .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Allow"), act("allow", 1)).build())
-                .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Allow 1 h"), act("hour", 2)).build())
                 .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Deny"), act("deny", 3)).build()).build())
         } catch (_: Exception) { }
     }
@@ -196,7 +194,6 @@ object Connector {
     fun decide(c: Context, a: String, id: String) {
         val e = Store(c).raw.edit()
         when (a) {
-            "hour" -> e.putLong(ALLOW_UNTIL, System.currentTimeMillis() + 3600_000L).putString("tc_dec_$id", "allow")
             "allow" -> e.putString("tc_dec_$id", "allow")
             else -> e.putString("tc_dec_$id", "deny")
         }
@@ -302,7 +299,7 @@ object Connector {
     }
 }
 
-/** Allow · Allow 1 h · Deny from the connector's notification. */
+/** Allow · Deny from the connector's notification. */
 class ConnectorReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent?) {
         val id = i?.getStringExtra("id") ?: return

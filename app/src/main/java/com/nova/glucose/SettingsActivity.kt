@@ -1713,9 +1713,7 @@ class SettingsActivity : BaseActivity() {
         b.addView(sw, Ui.lp(top = Ui.dp(this, 6)))
         if (on) b.addView(Ui.text(this, "✓ " + L.s("On until {0}").replace("{0}", java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(Connector.until(this)))), 13.5f, Ui.GOOD))
         Connector.status(this).takeIf { it.isNotBlank() }?.let { b.addView(Ui.text(this, it, 12.5f, if (it.startsWith("⚠")) Ui.WARN else Ui.MUTED)) }
-        val al = Connector.allowUntil(this)
-        b.addView(Ui.text(this, if (al > System.currentTimeMillis()) "✋ " + L.s("Allowed without asking until {0}").replace("{0}", java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(al)))
-            else "✋ " + L.s("Asks you before each request (Allow · Allow 1 h · Deny)"), 12.5f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 4), 0, 0) })
+        b.addView(Ui.text(this, "✋ " + L.s("Asks you before each request (Allow · Deny). No answer within 15 min = No."), 12.5f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 4), 0, 0) })
 
         b.addView(Ui.text(this, "Private repository (owner/name)", 13f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 4)) })
         val repo = Ui.input(this, "owner/repository", multi = false).apply { setText(Connector.repo(context)) }
