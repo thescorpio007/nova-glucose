@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 🔌 Test connector (family phone only, off by default): Claude writes a test request into the parents' PRIVATE GitHub repository
- * (glucose/requests/…json); this phone checks it every 2 min, asks the parent on the phone (Allow · Deny; no answer in 15 min = No), runs the TEST
+ * (glucose/requests/…json); this phone checks it every 2 min, asks the parent on the phone (one popup per request: Allow · Deny, plus Allow all when several wait; no answer in 15 min = No), runs the TEST
  * tool and writes the answer back (glucose/responses/…md). Test tools only — read data, run checks, sync / update check now.
  * It never changes alerts or settings and never enters, edits or deletes meals, doses or anything else. Names are hidden.
  * Refuses a public repository; answers older than 7 days are deleted; switches itself off after 24 h. Designed by A.HAMROUNI
@@ -155,7 +155,7 @@ object Connector {
             } catch (e: Exception) { answer = "# $id · ERROR ${tf.format(Date())}\n\n${e.message}" }
             try { put(c, "$DIR/responses/$id.md", answer, "answer $id") } catch (e: Exception) { ErrorLog.e("Connector", e.message) }
             delete(c, path, sha, "done $id")
-            st.raw.edit().remove("tc_ask_$id").remove("tc_dec_$id").apply()
+            st.raw.edit().remove("tc_ask_$id").remove("tc_dec_$id").remove("tc_tool_$id").apply(); cancelAsk(c, id)
             logCall(c, "$tool · " + answer.lines().first().substringAfterLast("· ").take(40))
             n++
         }
@@ -170,34 +170,56 @@ object Connector {
         val st = Store(c); val now = System.currentTimeMillis()
         when (st.raw.getString("tc_dec_$id", "")) { "allow" -> return "go"; "deny" -> return "deny" }
         val asked = st.raw.getLong("tc_ask_$id", 0L)
-        if (asked == 0L) { st.raw.edit().putLong("tc_ask_$id", now).apply(); ask(c, id, tool); return "wait" }
-        if (now - asked > ASK_TIMEOUT_MS) { cancelAsk(c); return "timeout" }
+        if (asked == 0L) { st.raw.edit().putLong("tc_ask_$id", now).putString("tc_tool_$id", tool).apply(); askAll(c); return "wait" }
+        if (now - asked > ASK_TIMEOUT_MS) { cancelAsk(c, id); return "timeout" }
         return "wait"
     }
 
-    private fun ask(c: Context, id: String, tool: String) {
+    /** Requests waiting for the parent's OK: id → tool, oldest first. */
+    private fun pending(c: Context): List<Pair<String, String>> {
+        val st = Store(c)
+        return st.raw.all.keys.filter { it.startsWith("tc_ask_") && st.raw.getString("tc_dec_" + it.removePrefix("tc_ask_"), "").isNullOrEmpty() }
+            .sortedBy { st.raw.getLong(it, 0L) }
+            .map { val id = it.removePrefix("tc_ask_"); id to (st.raw.getString("tc_tool_$id", "") ?: "") }
+    }
+
+    /** One popup per waiting request (own slot, own buttons); with 2 or more waiting each popup also has "Allow all". */
+    private fun askAll(c: Context) {
+        val p = pending(c)
+        p.forEach { (id, tool) -> ask(c, id, tool, p.size) }
+    }
+
+    private fun rc(id: String, k: Int) = ((id.hashCode() and 0x3ffffff) shl 2) + k
+    private fun tag(id: String) = "tc_$id"
+
+    private fun ask(c: Context, id: String, tool: String, waiting: Int) {
         try {
             val nm = c.getSystemService(NotificationManager::class.java) ?: return
-            fun act(a: String, rc: Int) = PendingIntent.getBroadcast(c, NOTE * 10 + rc,
+            fun act(a: String, k: Int) = PendingIntent.getBroadcast(c, rc(id, k),
                 Intent(c, ConnectorReceiver::class.java).putExtra("a", a).putExtra("id", id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "other")) else @Suppress("DEPRECATION") Notification.Builder(c)
             val title = "🔌 " + L.s("Claude asks to test: {0}").replace("{0}", tool)
-            val text = L.s("Test tools only · names hidden · nothing is changed. Allow?")
-            nm.notify(NOTE, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(title).setContentText(text)
-                .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
+            val text = L.s("Test tools only · names hidden · nothing is changed. Allow?") +
+                (if (waiting > 1) "\n" + L.s("{0} requests are waiting.").replace("{0}", "$waiting") else "")
+            b.setSmallIcon(c.applicationInfo.icon).setContentTitle(title).setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setOnlyAlertOnce(true)
                 .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Allow"), act("allow", 1)).build())
-                .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Deny"), act("deny", 3)).build()).build())
+                .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Deny"), act("deny", 2)).build())
+            if (waiting > 1) b.addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Allow all ({0})").replace("{0}", "$waiting"), act("all", 3)).build())
+            nm.notify(tag(id), NOTE, b.build())
         } catch (_: Exception) { }
     }
-    fun cancelAsk(c: Context) { try { c.getSystemService(NotificationManager::class.java)?.cancel(NOTE) } catch (_: Exception) { } }
+    fun cancelAsk(c: Context, id: String) { try { c.getSystemService(NotificationManager::class.java)?.cancel(tag(id), NOTE) } catch (_: Exception) { } }
 
     fun decide(c: Context, a: String, id: String) {
         val e = Store(c).raw.edit()
         when (a) {
+            "all" -> { val p = pending(c).map { it.first }.ifEmpty { listOf(id) }; p.forEach { e.putString("tc_dec_$it", "allow"); cancelAsk(c, it) } }
             "allow" -> e.putString("tc_dec_$id", "allow")
             else -> e.putString("tc_dec_$id", "deny")
         }
-        e.apply(); cancelAsk(c)
+        e.apply(); cancelAsk(c, id)
+        if (a != "all") askAll(c)          // refresh the others (count / Allow all)
         maybe(c, force = true)
     }
 
@@ -216,7 +238,7 @@ object Connector {
         }
         // old pending decisions
         val st = Store(c); val e = st.raw.edit()
-        st.raw.all.keys.filter { it.startsWith("tc_ask_") && now - st.raw.getLong(it, 0L) > 24 * 3600_000L }.forEach { e.remove(it); e.remove("tc_dec_" + it.removePrefix("tc_ask_")) }
+        st.raw.all.keys.filter { it.startsWith("tc_ask_") && now - st.raw.getLong(it, 0L) > 24 * 3600_000L }.forEach { e.remove(it); e.remove("tc_dec_" + it.removePrefix("tc_ask_")); e.remove("tc_tool_" + it.removePrefix("tc_ask_")) }
         e.apply()
     }
 
