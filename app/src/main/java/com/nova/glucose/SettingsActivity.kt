@@ -1739,6 +1739,17 @@ class SettingsActivity : BaseActivity() {
                 " · " + (if (i.confirmed) "✓ " + L.s("confirmed") else "⏳ " + L.s("not confirmed yet")), 12.5f, if (i.confirmed) Ui.GOOD else Ui.MUTED))
             if (!i.confirmed) b.addView(Ui.button(this, L.s("Confirm ✓"), true) { Sensor.confirm(this); renderSensor() }, Ui.lp(top = Ui.dp(this, 6)))
         }
+        if (Sensor.warmingUp(this)) b.addView(Ui.text(this, "🩹 " + L.s("Sensor warming up until {0} — no-signal alarm paused (ends at the first reading)").replace("{0}", Sensor.fmt(Sensor.warmUntil(this))), 13f, Ui.WARN).apply { setPadding(0, Ui.dp(context, 6), 0, 0) })
+        val wr = Ui.row(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        wr.addView(Ui.text(this, "Warm-up pause after a new sensor (min)", 13f, Ui.TEXT), Ui.lp(0, weight = 3f))
+        val we = Ui.input(this, "70", multi = false).apply { setText("${Sensor.warmMin(context)}"); inputType = InputType.TYPE_CLASS_NUMBER }
+        wr.addView(we, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6)))
+        wr.addView(Ui.button(this, "✓") {
+            val m = we.text.toString().toIntOrNull()
+            if (m == null || m !in 0..180) { Ui.toast(this, "0–180 min"); return@button }
+            Sensor.setWarm(this, m); Ui.toast(this, "Saved"); renderSensor()
+        })
+        b.addView(wr, Ui.lp(top = Ui.dp(this, 8)))
         val ph = Sensor.photo(this)
         if (ph.exists()) try {
             val bm = android.graphics.BitmapFactory.decodeFile(ph.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })

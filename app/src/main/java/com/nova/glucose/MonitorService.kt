@@ -225,6 +225,14 @@ class MonitorService : Service() {
             nm.cancel(ID_ALERT)
             return
         }
+        if (noSignal && Sensor.warmingUp(this)) {
+            if (st.raw.getLong("warm_quiet_log", 0L) != Sensor.current(this)?.start) {
+                st.raw.edit().putLong("warm_quiet_log", Sensor.current(this)?.start ?: 0L).apply()
+                ErrorLog.e("Alert", "no-signal alarm paused: new sensor warming up until ${Sensor.fmt(Sensor.warmUntil(this))}")
+            }
+            nm.cancel(ID_ALERT); if (AlarmPlayer.kind == "stale") AlarmPlayer.dismiss(this)
+            return
+        }
         val kind = if (noSignal) { if (st.staleAlert || st.urgNoSignal) "stale" else null } else when (lv) {
             Level.URGENT_LOW -> "urgent_low"; Level.LOW -> "low"; Level.HIGH -> "high"; Level.VERY_HIGH -> "very_high"
             else -> null

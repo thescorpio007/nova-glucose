@@ -35,6 +35,32 @@ object Sensor {
         val end get() = start + days * DAY
     }
 
+    const val WARM = "sensor_cfg_warm"
+    fun warmMin(c: Context) = Store(c).raw.getInt(WARM, 70).coerceIn(0, 180)
+    fun setWarm(c: Context, m: Int) = Store(c).raw.edit().putInt(WARM, m.coerceIn(0, 180)).apply()
+    fun warmUntil(c: Context): Long = (current(c)?.start ?: 0L) + warmMin(c) * 60_000L
+    /** A new sensor is warming up: started less than the warm-up time ago and no reading has come from it yet (ends at the first reading). */
+    fun warmingUp(c: Context): Boolean {
+        val i = current(c) ?: return false
+        val now = System.currentTimeMillis()
+        return now in i.start until warmUntil(c) && Store(c).lastTs < i.start + 60_000L
+    }
+
+    /** Patient's phone: a LibreLink message about the sensor that is not a signal loss (warm-up, ready, ending, replace…): one short 🩹 note. */
+    fun libreInfo(c: Context, title: String, text: String) {
+        val st = Store(c); val now = System.currentTimeMillis()
+        val sig = (title + text).lowercase().replace(Regex("\\d+"), "#")
+        ErrorLog.e("Sensor", "LibreLink: ${title.take(60)} ${text.take(80)}")
+        if (st.raw.getString("sensor_rt_info", "") == sig && now - st.raw.getLong("sensor_rt_info_ts", 0L) < 30 * 60_000L) return
+        st.raw.edit().putString("sensor_rt_info", sig).putLong("sensor_rt_info_ts", now).apply()
+        if (!st.onFor("sensor")) return
+        try {
+            c.getSystemService(NotificationManager::class.java)?.notify(NOTE + 3, builder(c).setSmallIcon(c.applicationInfo.icon)
+                .setContentTitle("🩹 " + title.ifBlank { L.s("Sensor") }).setContentText(text).setAutoCancel(true).setContentIntent(openSettings(c, NOTE + 3)).build())
+            Sounds.after(c, "sensor")
+        } catch (_: Exception) { }
+    }
+
     fun model(c: Context) = Store(c).raw.getString(MODEL, "") ?: ""
     fun days(c: Context) = Store(c).raw.getInt(DAYS, 14).coerceIn(1, 30)
     fun setModel(c: Context, m: String, d: Int) = Store(c).raw.edit().putString(MODEL, m.trim()).putInt(DAYS, d.coerceIn(1, 30)).apply()

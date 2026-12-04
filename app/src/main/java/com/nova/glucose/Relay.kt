@@ -35,6 +35,11 @@ object Relay {
         val kind = it.optString("kind"); val ts = it.optLong("ts")
         if (st.isPatient || kind.isBlank()) return ""
         if (now - ts > FRESH) { ErrorLog.e("Alert", "patient's $kind (${it.optInt("mg")} mg/dL) arrived ${(now - ts) / 60_000} min late: not rung"); return "urg" }
+        if (kind == "stale") {
+            val fresh = now - st.lastTs < st.staleMin.coerceIn(5, 240) * 60_000L
+            if (fresh) { ErrorLog.e("Alert", "patient's stale not rung: this phone has readings (last ${(now - st.lastTs) / 60_000} min ago, ${st.lastMg} mg/dL)"); return "urg" }
+            if (Sensor.warmingUp(c)) { ErrorLog.e("Alert", "patient's stale not rung: new sensor warming up"); return "urg" }
+        }
         if (recovered(st, kind, ts)) { ErrorLog.e("Alert", "patient's $kind (${it.optInt("mg")} mg/dL) not rung: this phone already has a newer reading, ${st.lastMg} mg/dL"); return "urg" }
         val age = (now - ts) / 60_000
         val ageLine = L.s("Reading at {0}").replace("{0}", java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(ts))) +

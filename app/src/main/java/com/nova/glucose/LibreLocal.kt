@@ -56,7 +56,8 @@ object LibreLocal {
         val t = "$title $text".lowercase()
         val mg = Regex("(\\d{2,3})\\s*mg").find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val kind = when {
-            listOf("signal", "perte", "إشارة", "sensor", "capteur", "مستشعر").any { it in t } && !listOf("low", "high", "bas", "élev", "منخفض", "مرتفع").any { it in t } -> "stale"
+            listOf("signal", "perte", "إشارة").any { it in t } && !listOf("low", "high", "bas", "élev", "منخفض", "مرتفع").any { it in t } -> "stale"
+            listOf("sensor", "capteur", "مستشعر").any { it in t } && !listOf("low", "high", "bas", "élev", "faible", "منخفض", "مرتفع", "hypo", "hyper").any { it in t } -> { Sensor.libreInfo(c, title, text); return }
             listOf("low", "bas", "faible", "منخفض", "hypo").any { it in t } -> if (mg in 1..st.urgentLow) "urgent_low" else "low"
             listOf("high", "élev", "haut", "مرتفع", "hyper").any { it in t } -> if (mg == 0 || mg >= st.veryHigh) "very_high" else "high"
             else -> return
