@@ -83,6 +83,7 @@ class Libre(private val st: Store) {
         if (arr != null) for (i in 0 until arr.length()) reading(arr.getJSONObject(i))?.let { graph += it }
         if (latest != null && graph.none { it.ts == latest.ts }) graph += latest
         graph.sortBy { it.ts }
+        try { Sensor.seen(st, conn.optJSONObject("sensor") ?: data.optJSONArray("activeSensors")?.optJSONObject(0)?.optJSONObject("sensor")) } catch (_: Exception) { }
         val tl = conn.optInt("targetLow", 70).takeIf { it in 40..150 } ?: 70
         val th = conn.optInt("targetHigh", 180).takeIf { it in 100..400 } ?: 180
         if (name.isNotBlank()) st.patientName = name

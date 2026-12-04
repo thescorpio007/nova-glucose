@@ -129,6 +129,8 @@ class MonitorService : Service() {
             try { AppGuard.maybe(this@MonitorService) } catch (_: Exception) { }
             try { Forecast.maybeWarn(this@MonitorService) } catch (_: Exception) { }
             try { CarbsMissing.maybe(this@MonitorService) } catch (_: Exception) { }
+            try { Sensor.check(this@MonitorService) } catch (_: Exception) { }
+            try { DataPlan.maybe(this@MonitorService) } catch (_: Exception) { }
             try { Connector.maybe(this@MonitorService) } catch (_: Exception) { }          // 🔌 test connector (family phone, when on)
             try { Coach.maybeWeekly(this@MonitorService) } catch (_: Exception) { }      // 📈 Sunday summary
             try { LibreLocal.ensure(this@MonitorService) } catch (_: Exception) { }

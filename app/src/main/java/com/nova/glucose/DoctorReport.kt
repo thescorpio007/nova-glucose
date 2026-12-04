@@ -301,6 +301,10 @@ object DoctorReport {
         }
 
         try {
+            val sx = Sensor.aiText(c).trim()
+            if (sx.isNotBlank()) { h2(doc, "Sensor"); sx.split(". ").forEach { text(doc, it.trim().trimEnd('.') + ".", paint(8.5f)) } }
+        } catch (_: Exception) { }
+        try {
             val rp = Forecast.patterns(c, days).lines().filter { it.isNotBlank() }
             if (rp.size > 1) {
                 h2(doc, "Risk patterns — computed by the app (estimate, not medical advice)")

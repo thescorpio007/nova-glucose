@@ -145,6 +145,11 @@ class SettingsActivity : BaseActivity() {
     private lateinit var netBox: LinearLayout
     private lateinit var appsBox: LinearLayout
     private var tcBox: LinearLayout? = null
+    private lateinit var sensorBox: LinearLayout
+    private lateinit var planBox: LinearLayout
+    private var sensorHead: View? = null
+    private var planHead: View? = null
+    private var sensorFile: java.io.File? = null
     private lateinit var updBox: LinearLayout
     private lateinit var llBox: LinearLayout
     private val patientOnly = mutableListOf<View>()
@@ -477,6 +482,16 @@ class SettingsActivity : BaseActivity() {
             llBox = Ui.card(this); root.addView(llBox); renderLL()
         }
 
+        // ---------------------------------------------------------- 🩹 Sensor
+        sensorHead = Ui.section(this, "🩹 Sensor").also { root.addView(it) }
+        sensorBox = Ui.card(this).also { root.addView(it) }
+        renderSensor()
+
+        // ---------------------------------------------------------- 📶 Mobile data plan
+        planHead = Ui.section(this, "📶 Mobile data plan").also { root.addView(it) }
+        planBox = Ui.card(this).also { root.addView(it) }
+        renderPlan()
+
         // ---------------------------------------------------------- Protected apps
         root.addView(Ui.section(this, "🛡 Protected apps"))
         appsBox = Ui.card(this)
@@ -689,6 +704,7 @@ class SettingsActivity : BaseActivity() {
         root.addView(Ui.signature(this))
         setContentView(sv)
         allViews = root
+        intent?.getStringExtra("section")?.let { sec -> (if (sec == "sensor") sensorHead else if (sec == "plan") planHead else null)?.let { h -> sv.post { sv.scrollTo(0, h.top) } } }
         renderSounds()
         setupFolds()
         renderLock()
@@ -931,6 +947,7 @@ class SettingsActivity : BaseActivity() {
             renderSounds(); renderLock(); return
         }
         if (req == REQ_PEN_CAM) { penFile?.let { identifyPen(it.readBytes()) }; return }
+        if (req == REQ_SENSOR_CAM) { sensorFile?.let { identifySensor(it.readBytes()) }; return }
         val uri = data?.data ?: return
         try {
             when (req) {
@@ -940,6 +957,7 @@ class SettingsActivity : BaseActivity() {
                     chooseSound(uri, name)
                 }
                 REQ_PEN_GAL -> contentResolver.openInputStream(uri)?.use { identifyPen(it.readBytes()) }
+                REQ_SENSOR_GAL -> contentResolver.openInputStream(uri)?.use { identifySensor(it.readBytes()) }
                 REQ_EXPORT -> {
                     contentResolver.openOutputStream(uri, "wt")!!.use { it.write(pendingBackup ?: ByteArray(0)) }
                     backupMsg.setTextColor(Ui.GOOD); backupMsg.text = "✓ Backup file saved"
@@ -957,6 +975,7 @@ class SettingsActivity : BaseActivity() {
     companion object {
         private const val REQ_EXPORT = 11; private const val REQ_IMPORT = 12; private const val REQ_RINGTONE = 13
         private const val REQ_AUDIO = 14; private const val REQ_PEN_CAM = 15; private const val REQ_PEN_GAL = 16
+        private const val REQ_SENSOR_CAM = 17; private const val REQ_SENSOR_GAL = 18
     }
 
     override fun onResume() {
@@ -1696,6 +1715,180 @@ class SettingsActivity : BaseActivity() {
             else -> L.s("Choose who uses this phone. Everything is set up for that person.")
         }
         renderGuard()
+    }
+
+    // ============================================================== 🩹 Sensor
+    private fun pickDateTime(start: Long, done: (Long) -> Unit) {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = start }
+        android.app.DatePickerDialog(this, { _, y, m, d ->
+            cal.set(y, m, d)
+            android.app.TimePickerDialog(this, { _, h, mi -> cal.set(java.util.Calendar.HOUR_OF_DAY, h); cal.set(java.util.Calendar.MINUTE, mi); done(cal.timeInMillis) },
+                cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show()
+        }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+    }
+
+    private fun renderSensor() {
+        val b = sensorBox; b.removeAllViews()
+        val i = Sensor.current(this)
+        if (i == null) b.addView(Ui.text(this, "No sensor detected yet. Nova reads the sensor's start from LibreLinkUp by itself, or tap \"New sensor started now\".", 13f, Ui.MUTED))
+        else {
+            b.addView(Ui.text(this, (i.model.ifBlank { L.s("Model not set") }) + " · " + L.s("{0} days").replace("{0}", "${i.days}"), 15f, Ui.TEXT, true))
+            b.addView(Ui.text(this, L.s("Started") + " " + Sensor.fmt(i.start) + "\n" + L.s("Ends") + " " + Sensor.fmt(i.end) + " · " + Sensor.leftText(i),
+                14f, if (i.end - System.currentTimeMillis() < 24 * 3600_000L) Ui.WARN else Ui.TEXT))
+            b.addView(Ui.text(this, (if (i.manual) L.s("Entered by hand") else L.s("Detected from LibreLinkUp") + " · " + L.s("serial …{0}").replace("{0}", i.sn.takeLast(4))) +
+                " · " + (if (i.confirmed) "✓ " + L.s("confirmed") else "⏳ " + L.s("not confirmed yet")), 12.5f, if (i.confirmed) Ui.GOOD else Ui.MUTED))
+            if (!i.confirmed) b.addView(Ui.button(this, L.s("Confirm ✓"), true) { Sensor.confirm(this); renderSensor() }, Ui.lp(top = Ui.dp(this, 6)))
+        }
+        val ph = Sensor.photo(this)
+        if (ph.exists()) try {
+            val bm = android.graphics.BitmapFactory.decodeFile(ph.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })
+            b.addView(android.widget.ImageView(this).apply { setImageBitmap(bm); adjustViewBounds = true; maxHeight = Ui.dp(context, 160) }, Ui.lp(top = Ui.dp(this, 8)))
+        } catch (_: Exception) { }
+        val r1 = Ui.row(this)
+        r1.addView(Ui.button(this, L.s("📷 Photo of the sensor")) { sensorPhoto(true) }, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6)))
+        r1.addView(Ui.button(this, L.s("🖼 Gallery")) { sensorPhoto(false) }, Ui.lp(0, weight = 1f))
+        b.addView(r1, Ui.lp(top = Ui.dp(this, 8)))
+        sensorMsg = Ui.text(this, "The AI reads the model and life span from a photo of the box or applicator. You can correct them below.", 12f, Ui.MUTED)
+        b.addView(sensorMsg, Ui.lp(top = Ui.dp(this, 4)))
+
+        val mr = Ui.row(this).apply { gravity = android.view.Gravity.BOTTOM }
+        val me = Ui.input(this, L.s("Model, e.g. FreeStyle Libre 2 Plus"), multi = false).apply { setText(Sensor.model(context)) }
+        val de = Ui.input(this, L.s("days"), multi = false).apply { setText("${Sensor.days(context)}"); inputType = InputType.TYPE_CLASS_NUMBER }
+        mr.addView(me, Ui.lp(0, weight = 3f, end = Ui.dp(this, 6))); mr.addView(de, Ui.lp(0, weight = 1f))
+        b.addView(mr, Ui.lp(top = Ui.dp(this, 8)))
+        b.addView(Ui.button(this, L.s("💾 Save model and life span")) {
+            val d = de.text.toString().toIntOrNull()
+            if (d == null || d !in 1..30) { Ui.toast(this, "Life span: 1–30 days"); return@button }
+            Sensor.setModel(this, me.text.toString(), d); Ui.toast(this, "Saved"); renderSensor()
+        }, Ui.lp(top = Ui.dp(this, 6)))
+        val r2 = Ui.row(this)
+        r2.addView(Ui.button(this, L.s("🕐 Correct start")) { pickDateTime(i?.start ?: System.currentTimeMillis()) { t -> Sensor.correctStart(this, t); renderSensor() } }, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6)))
+        r2.addView(Ui.button(this, L.s("＋ New sensor started now")) {
+            Tr.Builder(this).setMessage(L.s("A new sensor was started now?")).setPositiveButton(L.s("Yes")) { _, _ -> Sensor.startedNow(this); renderSensor() }
+                .setNegativeButton(L.s("Cancel"), null).show()
+        }, Ui.lp(0, weight = 1f))
+        b.addView(r2, Ui.lp(top = Ui.dp(this, 6)))
+        val h = Sensor.history(this).takeLast(5).reversed()
+        if (h.isNotEmpty()) {
+            b.addView(Ui.text(this, L.s("Previous sensors"), 13f, Ui.TEXT, true).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 2)) })
+            h.forEach { (s0, e0, _) ->
+                val d = (e0 - s0) / 3600_000.0 / 24
+                b.addView(Ui.text(this, Sensor.fmt(s0) + " → " + Sensor.fmt(e0) + " · " + "%.1f".format(java.util.Locale.US, d) + " " + L.s("days") +
+                    if (d < Sensor.days(this) - 1) " · ⚠ " + L.s("ended early") else "", 12f, Ui.MUTED))
+            }
+        }
+        b.addView(Ui.text(this, "Reminders on every phone: 2 days and 1 day before, every 3 h from 08:00 on the last day, and at the end. Sound: Alert sounds → 🩹 Sensor.", 11.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 8), 0, 0) })
+    }
+    private lateinit var sensorMsg: TextView
+
+    private fun sensorPhoto(camera: Boolean) {
+        if (camera) {
+            val dir = java.io.File(cacheDir, "capture").apply { mkdirs() }
+            val f = java.io.File(dir, "sensor_${System.currentTimeMillis()}.jpg"); sensorFile = f
+            val u = androidx.core.content.FileProvider.getUriForFile(this, "com.nova.glucose.files", f)
+            try {
+                startActivityForResult(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, u)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION), REQ_SENSOR_CAM)
+            } catch (_: Exception) { Ui.toast(this, "No camera app") }
+        } else startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), REQ_SENSOR_GAL)
+    }
+
+    private fun identifySensor(raw: ByteArray) {
+        val p = st.current()
+        val small = try {
+            val bmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })
+            java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+        } catch (_: Exception) { raw }
+        try { Sensor.photo(this).writeBytes(small) } catch (_: Exception) { }
+        renderSensor()
+        if (st.key(p).isBlank()) { sensorMsg.setTextColor(Ui.BAD); sensorMsg.text = L.s("Photo kept. Add an AI key to read the model."); return }
+        sensorMsg.setTextColor(Ui.MUTED); sensorMsg.text = L.s("Reading the sensor model…")
+        Thread {
+            val r = try {
+                Result.success(Providers.ask(st, p, "You identify continuous glucose monitor (CGM) sensors from photos. Reply with JSON only.",
+                    "Which CGM sensor is this (box, applicator or sensor)? Reply only as JSON: {\"model\":\"<brand and exact model, e.g. FreeStyle Libre 2 Plus>\",\"days\":<wear life in days>}. " +
+                        "If you can't tell, reply {\"model\":\"unknown\",\"days\":0}", listOf(small)))
+            } catch (e: Exception) { Result.failure(e) }
+            runOnUiThread {
+                r.onSuccess { a ->
+                    val o = try { org.json.JSONObject(a.substring(a.indexOf('{'), a.lastIndexOf('}') + 1)) } catch (_: Exception) { null }
+                    val m = o?.optString("model").orEmpty()
+                    if (o == null || m.isBlank() || m.equals("unknown", true)) { sensorMsg.setTextColor(Ui.WARN); sensorMsg.text = L.s("Couldn't read the model — type it below.") }
+                    else {
+                        val d = Sensor.knownDays(m) ?: o.optInt("days", 14).takeIf { it in 1..30 } ?: 14
+                        Sensor.setModel(this, m, d); renderSensor()
+                        sensorMsg.setTextColor(Ui.GOOD); sensorMsg.text = "✓ " + L.s("Read from photo: {0} · {1} days — please check it's right.").replace("{0}", m).replace("{1}", "$d")
+                    }
+                }.onFailure { sensorMsg.setTextColor(Ui.BAD); sensorMsg.text = it.message }
+            }
+        }.start()
+    }
+
+    // ============================================================== 📶 Mobile data plan
+    private fun renderPlan() {
+        val b = planBox; b.removeAllViews()
+        if (!st.isPatient) DataPlan.patientLine(this)?.let { b.addView(Ui.text(this, "📱 $it", 14f, Ui.TEXT, true)); b.addView(Ui.text(this, "", 4f, Ui.MUTED)) }
+        val df = java.text.SimpleDateFormat("EEE d MMM yyyy", java.util.Locale.getDefault())
+        if (DataPlan.on(this)) {
+            val e = DataPlan.end(this); val left = (e - System.currentTimeMillis()) / (24 * 3600_000L)
+            b.addView(Ui.text(this, L.s("This phone: renewed {0}").replace("{0}", df.format(java.util.Date(DataPlan.start(this)))) + "\n" +
+                L.s("Ends {0}").replace("{0}", df.format(java.util.Date(e))) + " · " + (if (left >= 0) L.s("{0} days left").replace("{0}", "$left") else L.s("ended")),
+                14f, if (left <= 3) Ui.WARN else Ui.TEXT))
+            val used = DataPlan.usedGb(this); val g = DataPlan.gb(this)
+            if (used != null) b.addView(Ui.text(this, L.s("Mobile data used this period") + ": " + "%.2f GB".format(java.util.Locale.US, used) + (if (g > 0) " / %.0f GB (%d%%)".format(java.util.Locale.US, g, (used * 100 / g).toInt()) else ""), 13f, Ui.TEXT))
+            if (DataPlan.note(this).isNotBlank()) b.addView(Ui.text(this, DataPlan.note(this), 12.5f, Ui.MUTED))
+            val r = Ui.row(this)
+            r.addView(Ui.button(this, L.s("Renewed ✓"), true) { DataPlan.renewed(this); renderPlan(); Ui.toast(this, "Saved") }, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6)))
+            r.addView(Ui.button(this, L.s("🗑 Remove plan")) { DataPlan.clear(this); renderPlan() }, Ui.lp(0, weight = 1f))
+            b.addView(r, Ui.lp(top = Ui.dp(this, 8)))
+        } else b.addView(Ui.text(this, "Enter this phone's mobile data plan to be reminded before it ends.", 13f, Ui.MUTED))
+
+        // edit form
+        var startTs = if (DataPlan.on(this)) DataPlan.start(this) else System.currentTimeMillis()
+        var endTs = if (DataPlan.mode(this) == "end" && DataPlan.on(this)) DataPlan.end(this) else startTs + 30L * 24 * 3600_000
+        var mode = DataPlan.mode(this)
+        b.addView(Ui.text(this, L.s("Renewal date"), 13f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 12), 0, Ui.dp(context, 4)) })
+        lateinit var sb: android.widget.Button
+        sb = Ui.button(this, df.format(java.util.Date(startTs))) {
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = startTs }
+            android.app.DatePickerDialog(this, { _, y, m, d -> cal.set(y, m, d, 0, 0, 0); startTs = cal.timeInMillis; sb.text = df.format(java.util.Date(startTs)) },
+                cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+        }
+        b.addView(sb)
+        b.addView(Ui.text(this, L.s("Plan length"), 13f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 4)) })
+        val modes = listOf("days" to L.s("Number of days"), "monthly" to L.s("Monthly (same date)"), "end" to L.s("Set end date"))
+        val mr = Ui.row(this); val mbs = mutableListOf<android.widget.Button>()
+        val daysE = Ui.input(this, L.s("days"), multi = false).apply { setText("${DataPlan.days(context)}"); inputType = InputType.TYPE_CLASS_NUMBER }
+        lateinit var eb: android.widget.Button
+        eb = Ui.button(this, L.s("Ends") + " " + df.format(java.util.Date(endTs))) {
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = endTs }
+            android.app.DatePickerDialog(this, { _, y, m, d -> cal.set(y, m, d, 23, 59, 0); endTs = cal.timeInMillis; eb.text = L.s("Ends") + " " + df.format(java.util.Date(endTs)) },
+                cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+        }
+        fun showMode() { mbs.forEachIndexed { k, x -> x.alpha = if (modes[k].first == mode) 1f else 0.45f }; daysE.visibility = if (mode == "days") View.VISIBLE else View.GONE; eb.visibility = if (mode == "end") View.VISIBLE else View.GONE }
+        modes.forEach { (k, t) -> val x = Ui.button(this, t) { mode = k; showMode() }; mbs += x; mr.addView(x, Ui.lp(0, weight = 1f, end = Ui.dp(this, 4))) }
+        b.addView(mr); b.addView(daysE, Ui.lp(top = Ui.dp(this, 6))); b.addView(eb, Ui.lp(top = Ui.dp(this, 6))); showMode()
+        val gr = Ui.row(this)
+        val gbE = Ui.input(this, L.s("GB in the plan (optional)"), multi = false).apply { setText(DataPlan.gb(context).takeIf { it > 0 }?.let { "%.0f".format(java.util.Locale.US, it) } ?: ""); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        val noteE = Ui.input(this, L.s("Note: operator, price…"), multi = false).apply { setText(DataPlan.note(context)) }
+        gr.addView(gbE, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6))); gr.addView(noteE, Ui.lp(0, weight = 2f))
+        b.addView(gr, Ui.lp(top = Ui.dp(this, 8)))
+        b.addView(Ui.button(this, L.s("💾 Save data plan")) {
+            val d = daysE.text.toString().toIntOrNull() ?: 30
+            if (mode == "days" && d !in 1..400) { Ui.toast(this, "Days: 1–400"); return@button }
+            if (mode == "end" && endTs <= startTs) { Ui.toast(this, "The end must be after the renewal date"); return@button }
+            DataPlan.set(this, startTs, mode, d, endTs, gbE.text.toString(), noteE.text.toString()); Ui.toast(this, "Saved"); renderPlan()
+        }, Ui.lp(top = Ui.dp(this, 8)))
+
+        // usage access
+        if (!DataPlan.usageAllowed(this)) {
+            b.addView(Ui.text(this, if (st.isPatient) "To count the data used, allow usage access once by ADB: adb shell appops set com.nova.glucose GET_USAGE_STATS allow"
+                else "To count the data used, allow usage access for Nova Glucose.", 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 10), 0, 0) })
+            b.addView(Ui.button(this, L.s("Allow usage access")) {
+                try { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { Ui.toast(this, "Not available on this phone") }
+            }, Ui.lp(top = Ui.dp(this, 4)))
+        }
+        b.addView(Ui.text(this, "Reminders: 3 days, 1 day and on the end day; with a GB limit, also at 80% and 95% used. Sound: Alert sounds → 📶.", 11.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 8), 0, 0) })
     }
 
     /** 🔌 Test connector: Claude tests Nova on this phone through your private GitHub repository (test tools only). */

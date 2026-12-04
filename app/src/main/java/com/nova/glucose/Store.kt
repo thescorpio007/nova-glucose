@@ -324,7 +324,7 @@ class Store(c: Context) {
         /** Plain settings shared in the family. Alerts, alarms, watch, folder, Drive and PIN stay on each phone. */
         val SHARED_KEYS = setOf("ai", "age", "gender", "about_her", "long_name", "long_dose", "long_time", "rapid_name", "carb_ratio",
             "target_mg", "corr_factor", "eat_wait", "low_treat", "meal_min", "meal_max", "snack_min", "snack_max", "food_notes", "upd_auto_patient")
-        fun shared(k: String) = k in SHARED_KEYS || k.startsWith("model_")
+        fun shared(k: String) = k in SHARED_KEYS || k.startsWith("model_") || k.startsWith("sensor_cfg_")
         fun aiKey(k: String) = k == "ai" || k.startsWith("model_")
         private const val ALIAS = "nova_glucose_secret"
         const val PREFS = "nova_glucose"
@@ -334,6 +334,6 @@ class Store(c: Context) {
             // per-phone runtime state (changes by itself while the app runs)
             k in setOf("alarm_dismissed", "wake_sync", "maint_since", "maint_quiet_log", "ul_since", "relay_ringing", "auto_try", "weekly_try", "weekly_done",
                 "apps_last_check", "apps_sig", "apps_sent", "net_down", "net_pop", "wifi_dirty", "pending_why", "pending_logged") ||
-            k.startsWith("loc_") || k.startsWith("bell_ring_") || k.startsWith("ll_") || k.startsWith("fc_warn_") || k.startsWith("tc_") || k.startsWith("cm_")
+            k.startsWith("loc_") || k.startsWith("bell_ring_") || k.startsWith("ll_") || k.startsWith("fc_warn_") || k.startsWith("tc_") || k.startsWith("cm_") || k.startsWith("sensor_rt_") || k.startsWith("plan_")
     }
 }

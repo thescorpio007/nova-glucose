@@ -108,6 +108,7 @@ object AiData {
                 (doses.firstOrNull { it.kind == "long" }?.let { " · long-acting ${units(it.units)} u" } ?: ""),
             inc.takeIf { it.isNotEmpty() }?.joinToString(" · ") { "Incident: ${it.kind}" + if (it.ongoing) " (ongoing)" else "" },
             "Profile: ${st.aboutLine()}".take(160),
+            Sensor.aiText(c).trim().takeIf { it.isNotBlank() },
             WatchData.aiNow(c).trim().takeIf { it.isNotBlank() })
     }
 
@@ -179,6 +180,7 @@ object AiData {
             append("Night Lantus each day: " + BasalChanges.nights(c, start, System.currentTimeMillis()) + "\n")
             val inc = db.incidents(start, now)
             if (inc.isNotEmpty()) append("Incidents: " + inc.joinToString("; ") { "${it.kind} ${Incidents.period(it)}" + if (it.details.isNotBlank()) " (${it.details})" else "" } + "\n")
+            try { append(Sensor.aiText(c)) } catch (_: Exception) { }
             append(WatchData.aiPeriod(c, days))
         }
     }
