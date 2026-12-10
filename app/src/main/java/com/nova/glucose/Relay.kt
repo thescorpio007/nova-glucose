@@ -51,7 +51,7 @@ object Relay {
             }
             !st.urgentFor(kind) -> ErrorLog.e("Alert", "patient's urgent $kind not rung here: not ticked urgent on this phone")
             now < st.snoozedUntil(kind) -> ErrorLog.e("Alert", "patient's urgent $kind not rung here: snoozed")
-            now - st.lastAlert(kind) < st.urgentRepeat.coerceIn(1, 60) * 60_000L -> { }   // this phone already rang for it
+            now - st.lastAlert(kind) < (if (kind == "stale") 30 else st.urgentRepeat.coerceIn(1, 60)) * 60_000L -> { }   // this phone already rang for it
             else -> {
                 st.setLastAlert(kind, now)
                 AlarmPlayer.start(c, kind, "🚨 " + it.optString("ti") + " · " + L.s("patient's phone"), ageLine + "\n" + it.optString("b"))

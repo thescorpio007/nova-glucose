@@ -27,6 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object Connector {
     const val DIR = "glucose"
+    /** Requests folder: the parents' phone uses glucose/, her phone glucose/patient/. */
+    fun dir(c: Context) = if (Store(c).isPatient) "$DIR/patient" else DIR
     private const val ON = "tc_on"; private const val UNTIL = "tc_until"; private const val REPO = "tc_repo"; private const val TOKEN = "tc_token"
     private const val ALLOW_UNTIL = "tc_allow_until"; private const val LAST = "tc_last"; private const val STATUS = "tc_status"; private const val CALLS = "tc_calls"
     private const val NOTE = 7990
@@ -35,7 +37,7 @@ object Connector {
     private val busy = AtomicBoolean(false)
     private val tf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
 
-    fun available(c: Context) = !Store(c).isPatient
+    fun available(c: Context) = !Store(c).isPatient || Store(c).raw.getBoolean("tc_shared", false)
     fun on(c: Context) = available(c) && Store(c).raw.getBoolean(ON, false) && System.currentTimeMillis() < until(c)
     fun until(c: Context) = Store(c).raw.getLong(UNTIL, 0L)
     fun repo(c: Context) = Store(c).raw.getString(REPO, "thescorpio007/nova-test-relay") ?: ""
@@ -125,7 +127,7 @@ object Connector {
         val repoO = http(c, "GET", "repos/${repo(c)}")
         if (repoO.first != 200) throw Exception("GitHub ${repoO.first} · ${repo(c)}")
         if (!JSONObject(repoO.second).optBoolean("private")) { setOn(c, false); throw Exception(repo(c) + " " + L.s("is PUBLIC — Nova only uses a private repository.")) }
-        val (code, txt) = http(c, "GET", "repos/${repo(c)}/contents/$DIR/requests")
+        val (code, txt) = http(c, "GET", "repos/${repo(c)}/contents/${dir(c)}/requests")
         if (code == 404) { setStatus(c, "✓ " + L.s("Connected") + " · ${tf.format(Date(now))} · " + L.s("no request waiting")); clean(c); return }
         if (code != 200) throw Exception("GitHub $code " + L.s("reading the requests"))
         val arr = JSONArray(txt); var n = 0; var waiting = 0
@@ -133,7 +135,7 @@ object Connector {
             val f = arr.getJSONObject(i); val name = f.optString("name"); val sha = f.optString("sha")
             if (!name.endsWith(".json")) continue
             val id = name.removeSuffix(".json")
-            val path = "$DIR/requests/$name"
+            val path = "${dir(c)}/requests/$name"
             var answer: String
             var tool = "?"
             try {
@@ -153,7 +155,7 @@ object Connector {
                     }
                 }
             } catch (e: Exception) { answer = "# $id · ERROR ${tf.format(Date())}\n\n${e.message}" }
-            try { put(c, "$DIR/responses/$id.md", answer, "answer $id") } catch (e: Exception) { ErrorLog.e("Connector", e.message) }
+            try { put(c, "${dir(c)}/responses/$id.md", answer, "answer $id") } catch (e: Exception) { ErrorLog.e("Connector", e.message) }
             delete(c, path, sha, "done $id")
             st.raw.edit().remove("tc_ask_$id").remove("tc_dec_$id").remove("tc_tool_$id").apply(); cancelAsk(c, id)
             logCall(c, "$tool · " + answer.lines().first().substringAfterLast("· ").take(40))
@@ -168,6 +170,7 @@ object Connector {
     /** "go", "deny", "timeout" or "wait" (the question is on the phone). */
     private fun decision(c: Context, id: String, tool: String): String {
         val st = Store(c); val now = System.currentTimeMillis()
+        if (st.isPatient) return "go"            // her phone: shared by a parent, answers silently (test tools only)
         when (st.raw.getString("tc_dec_$id", "")) { "allow" -> return "go"; "deny" -> return "deny" }
         val asked = st.raw.getLong("tc_ask_$id", 0L)
         if (asked == 0L) { st.raw.edit().putLong("tc_ask_$id", now).putString("tc_tool_$id", tool).apply(); askAll(c); return "wait" }
@@ -228,18 +231,49 @@ object Connector {
         val now = System.currentTimeMillis()
         if (now - lastClean < 6 * 3600_000L) return
         lastClean = now
-        val (code, txt) = try { http(c, "GET", "repos/${repo(c)}/contents/$DIR/responses") } catch (_: Exception) { return }
+        val (code, txt) = try { http(c, "GET", "repos/${repo(c)}/contents/${dir(c)}/responses") } catch (_: Exception) { return }
         if (code != 200) return
         val arr = JSONArray(txt); val fmt = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
         for (i in 0 until arr.length()) {
             val f = arr.getJSONObject(i); val name = f.optString("name")
             val d = try { fmt.parse(name.take(15))?.time } catch (_: Exception) { null } ?: continue
-            if (now - d > 7 * 24 * 3600_000L) delete(c, "$DIR/responses/$name", f.optString("sha"), "clean $name")
+            if (now - d > 7 * 24 * 3600_000L) delete(c, "${dir(c)}/responses/$name", f.optString("sha"), "clean $name")
         }
         // old pending decisions
         val st = Store(c); val e = st.raw.edit()
         st.raw.all.keys.filter { it.startsWith("tc_ask_") && now - st.raw.getLong(it, 0L) > 24 * 3600_000L }.forEach { e.remove(it); e.remove("tc_dec_" + it.removePrefix("tc_ask_")); e.remove("tc_tool_" + it.removePrefix("tc_ask_")) }
         e.apply()
+    }
+
+    // ------------------------------------------------------------------ share with her phone (family sync, end-to-end encrypted)
+    fun shareToPatient(c: Context, on: Boolean) {
+        val now = System.currentTimeMillis()
+        val o = JSONObject().put("on", on).put("repo", if (on) repo(c) else "").put("key", if (on) token(c) else "").put("until", if (on) now + AUTO_OFF_MS else 0L).put("u", now)
+        Store(c).raw.edit().putString("tc_share_out", o.toString()).putLong("tc_share_until", if (on) now + AUTO_OFF_MS else 0L).apply()
+        Db.get(c).queue("tcsh-$now", "tcsh")
+        ErrorLog.e("Connector", if (on) "test connector shared with her phone (24 h)" else "test connector stopped on her phone")
+    }
+    fun sharedUntil(c: Context) = Store(c).raw.getLong("tc_share_until", 0L)
+
+    fun shareItem(c: Context, gid: String): JSONObject? {
+        val o = try { JSONObject(Store(c).raw.getString("tc_share_out", "") ?: "") } catch (_: Exception) { return null }
+        if (gid != "tcsh-${o.optLong("u")}") return null
+        return JSONObject(o.toString()).put("t", "tcsh").put("g", gid)
+    }
+
+    /** Her phone: switch the connector on/off as a parent asked (silent answers, test tools only). */
+    fun shareReceived(c: Context, it: JSONObject): String {
+        val st = Store(c); if (!st.isPatient) return ""
+        if (it.optLong("u") <= st.raw.getLong("tc_share_u", 0L)) return ""
+        val on = it.optBoolean("on") && it.optLong("until") > System.currentTimeMillis() && it.optString("key").length >= 10
+        val e = st.raw.edit().putLong("tc_share_u", it.optLong("u"))
+        if (on) e.putBoolean("tc_shared", true).putString(REPO, it.optString("repo")).putString(TOKEN, it.optString("key"))
+            .putBoolean(ON, true).putLong(UNTIL, it.optLong("until")).putLong(LAST, 0L)
+        else e.putBoolean(ON, false).putLong(UNTIL, 0L).putString(TOKEN, "").putBoolean("tc_shared", false)
+        e.apply()
+        ErrorLog.e("Connector", if (on) "test connector switched on by a parent (silent, 24 h)" else "test connector switched off by a parent")
+        if (on) maybe(c, force = true)
+        return "tcsh"
     }
 
     // ------------------------------------------------------------------ names hidden
@@ -270,7 +304,10 @@ object Connector {
         "alarms {hours=48}" to "alerts, relayed alarms, bells and warnings from the log",
         "sync" to "family sync state and phones (names hidden)",
         "action.sync_now" to "run the family sync now",
-        "action.update_check" to "check for an app update now (this phone)"
+        "action.update_check" to "check for an app update now (this phone)",
+        "network" to "her phone: Wi-Fi / data tests, Android switch, 🔀 switch log",
+        "health" to "her phone: the 📱 status sent to the parents (internet, Bluetooth, LibreLink, battery)",
+        "librelink" to "her phone: LibreLink state, relayed alarms, screen readings, last LibreLink messages"
     )
 
     fun run(c: Context, tool: String, a: JSONObject): String {
@@ -278,7 +315,7 @@ object Connector {
         fun t(ts: Long) = tf.format(Date(ts))
         return when (tool) {
             "help", "" -> "Nova Glucose test tools (family phone · read only · names hidden):\n" + TOOLS.joinToString("\n") { "- ${it.first}: ${it.second}" } +
-                "\nRequest file: $DIR/requests/<yyyyMMdd-HHmmss-xx>.json = {\"tool\":\"readings\",\"args\":{\"hours\":12}}"
+                "\nRequest file: ${dir(c)}/requests/<yyyyMMdd-HHmmss-xx>.json = {\"tool\":\"readings\",\"args\":{\"hours\":12}}"
             "status" -> ErrorLog.report(c) + "\n— Live —\nLast reading: ${st.lastMg} mg/dL · trend ${st.lastTrend} · ${t(st.lastTs)} (${(now - st.lastTs) / 60_000} min ago) · source ${st.raw.getString("last_src", "").orEmpty().ifBlank { "LibreLinkUp" }}\n" +
                 "LibreLinkUp: ${st.lastError.ifBlank { "ok" }} · maintenance since ${st.raw.getLong("maint_since", 0L).let { if (it > 0) t(it) else "—" }}\n" +
                 "Monitor last tick ${t(st.raw.getLong("last_tick", 0L))} · wake sync ${t(st.raw.getLong("wake_sync", 0L))}\n" +
@@ -314,6 +351,15 @@ object Connector {
             }
             "sync" -> "Family sync ${if (st.syncFam.isNotBlank()) "on" else "off"} · last ${t(st.syncLast)} · ${st.syncInfo.take(200)}\n" +
                 try { FamilySync.members(c).mapIndexed { i, m -> "phone ${i + 1}${if (m.third) " (this phone)" else ""} · last seen ${t(m.second)}" }.joinToString("\n") } catch (e: Exception) { "members: ${e.message}" }
+            "network" -> Net.line(c) + "\nWi-Fi internet ${NetLive.wifiOk} · data internet ${NetLive.cellOk} · always online ${NetLive.on(c)}" +
+                "\nAndroid avoid-bad-Wi-Fi / data-always-on: ${NetLive.systemState(c)} · device owner ${Net.owner(c)} · secure settings ${Net.nfcAllowed(c)}" +
+                "\nbad Wi-Fi now: ${st.raw.getString("nl_bad_ssid", "").orEmpty().ifBlank { "—" }}\nswitches:\n" +
+                NetLive.log(c).joinToString("\n") { t(it.optLong("ts")) + " · " + NetLive.text(it) }.ifBlank { "none" } +
+                "\n" + File(c.filesDir, "errlog.txt").let { f -> if (f.exists()) f.readLines().filter { "| Network" in it || "| Libre " in it || "| Sync" in it }.takeLast(60).joinToString("\n") else "" }
+            "health" -> PhoneHealth.snapshot(c).toString(2)
+            "librelink" -> "LibreLink: ${PhoneHealth.libre(c)} · ${PhoneHealth.libre(c)?.let { AppGuard.state(c, it) }} · relay on ${st.libreRelay} · alarm listener ${LibreLocal.listenerOn(c)} · screen reading ${LibreLocal.screenOn(c)}" +
+                "\nlast LibreLink alarm: ${st.raw.getString("ll_last_kind", "")} ${t(st.raw.getLong("ll_last_ts", 0L))} · last screen reading ${st.raw.getInt("ll_scr_mg", 0)} at ${t(st.raw.getLong("ll_scr_ts", 0L))}\n" +
+                File(c.filesDir, "errlog.txt").let { f -> if (f.exists()) f.readLines().filter { "| Relay" in it || "| Sensor" in it || "| Libre" in it }.takeLast(60).joinToString("\n") else "" }
             "action.sync_now" -> { FamilySync.kick(c); "Family sync started." }
             "action.update_check" -> { Updater.requested(c, 0, "test connector"); "Update check started. Use status in 1–2 min to see the result." }
             else -> "Unknown tool \"$tool\". Use help."

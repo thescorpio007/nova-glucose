@@ -132,6 +132,7 @@ class MonitorService : Service() {
             try { Forecast.maybeWarn(this@MonitorService) } catch (_: Exception) { }
             try { CarbsMissing.maybe(this@MonitorService) } catch (_: Exception) { }
             try { Sensor.check(this@MonitorService) } catch (_: Exception) { }
+            try { PhoneHealth.maybe(this@MonitorService) } catch (_: Exception) { }
             try { DataPlan.maybe(this@MonitorService) } catch (_: Exception) { }
             try { Connector.maybe(this@MonitorService) } catch (_: Exception) { }          // 🔌 test connector (family phone, when on)
             try { Coach.maybeWeekly(this@MonitorService) } catch (_: Exception) { }      // 📈 Sunday summary
@@ -242,7 +243,7 @@ class MonitorService : Service() {
         if (kind == null) { nm.cancel(ID_ALERT); if (AlarmPlayer.kind != "test") AlarmPlayer.dismiss(this); return }
         val urgent = st.urgentFor(kind)
         if (urgent && now < st.snoozedUntil(kind)) { if (now - st.lastAlert(kind) > 10 * 60_000L) { st.setLastAlert(kind, now); ErrorLog.e("Alert", "$kind ${r?.mg} mg/dL · snoozed on this phone") }; return }
-        val repeat = if (kind == "stale") st.staleRepeat.coerceIn(1, 60) else if (urgent) st.urgentRepeat.coerceIn(1, 60) else if (kind == "urgent_low") 5 else st.repeatMin
+        val repeat = if (kind == "stale") (if (st.isPatient) st.staleRepeat.coerceIn(1, 60) else 30) else if (urgent) st.urgentRepeat.coerceIn(1, 60) else if (kind == "urgent_low") 5 else st.repeatMin
         if (now - st.lastAlert(kind) < repeat * 60_000L) return
         st.setLastAlert(kind, now)
 
@@ -254,10 +255,10 @@ class MonitorService : Service() {
             "high" -> "Drink water and choose low-carb food (e.g. $tip). Follow the high plan."
             "very_high" -> "Drink water, check ketones as advised. Low-carb food: $tip."
             else -> "Last reading ${r!!.mg} ${Libre.trendArrow(r.trend)} at ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(r.ts))}. " +
-                "Check the patient's phone is online, the Libre app is open and the sensor is working."
+                if (!st.isPatient) "📱 " + PhoneHealth.reason(this) else "Check the patient's phone is online, the Libre app is open and the sensor is working."
         }
         val title = when (kind) {
-            "stale" -> "No glucose signal for ${(now - r!!.ts) / 60_000} min"
+            "stale" -> L.s("No signal for {0}").replace("{0}", PhoneHealth.dur(now - r!!.ts))
             else -> "${adv.title}: ${r!!.mg} ${Libre.trendArrow(r.trend)} mg/dL"
         }
         if (!st.onFor(kind)) { ErrorLog.e("Alert", "$kind ${r?.mg} mg/dL · not shown: line turned off on this phone"); return }

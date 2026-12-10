@@ -499,7 +499,7 @@ class SettingsActivity : BaseActivity() {
         renderApps()
 
         // ---------------------------------------------------------- 🔌 Test connector (family phone only)
-        if (Connector.available(this)) {
+        if (!st.isPatient) {
             root.addView(Ui.section(this, "🔌 Test connector"))
             tcBox = Ui.card(this).also { root.addView(it) }
             renderTc()
@@ -1938,6 +1938,15 @@ class SettingsActivity : BaseActivity() {
         }, Ui.lp(top = Ui.dp(this, 10)))
         b.addView(msg, Ui.lp(top = Ui.dp(this, 4)))
         if (on) b.addView(Ui.button(this, L.s("↻ Check for requests now")) { Connector.maybe(this, force = true); Ui.toast(this, "OK") }, Ui.lp(top = Ui.dp(this, 6)))
+        // 📱 her phone (silent, 24 h, through the encrypted family sync)
+        val su = Connector.sharedUntil(this); val shared = su > System.currentTimeMillis()
+        b.addView(Ui.text(this, "📱 " + (if (shared) L.s("Her phone: connector on until {0} (answers silently)").replace("{0}", java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(su)))
+            else L.s("Her phone: connector off")), 13f, if (shared) Ui.GOOD else Ui.MUTED, true).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 4)) })
+        b.addView(Ui.button(this, if (shared) L.s("⏹ Stop on her phone") else L.s("📱 Share with her phone (24 h)"), !shared) {
+            if (!shared && Connector.token(this).length < 10) { Ui.toast(this, L.s("Paste the GitHub key first.")); return@button }
+            if (st.syncFam.isBlank()) { Ui.toast(this, "Family sync is off"); return@button }
+            Connector.shareToPatient(this, !shared); FamilySync.kick(this); renderTc()
+        })
 
         val calls = Connector.calls(this)
         if (calls.isNotEmpty()) {
@@ -2118,6 +2127,11 @@ class SettingsActivity : BaseActivity() {
     private fun renderNet() {
         val b = netBox; b.removeAllViews()
         b.addView(Ui.text(this, Net.line(this), 14f, Ui.TEXT))
+        if (!st.isPatient) {
+            b.addView(Ui.text(this, "📱 " + L.s("Her phone"), 14.5f, Ui.TEXT, true).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 2)) })
+            PhoneHealth.lines(this).forEach { b.addView(Ui.text(this, it, 12.5f, if (it.startsWith("⚠") || "⚠" in it) Ui.WARN else Ui.TEXT)) }
+            b.addView(Ui.text(this, "📱 " + PhoneHealth.reason(this).let { r -> if (PhoneHealth.status(this) == null) r else if (System.currentTimeMillis() - st.lastTs < st.staleMin * 60_000L) L.s("Readings are arriving.") else r }, 12.5f, Ui.MUTED))
+        }
         // 🔀 Always online (Wi-Fi ↔ mobile data)
         b.addView(Ui.text(this, "🔀 " + L.s("Always online (Wi-Fi ↔ data)"), 14.5f, Ui.TEXT, true).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 2)) })
         if (st.isPatient) {
