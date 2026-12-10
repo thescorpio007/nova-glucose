@@ -71,6 +71,7 @@ class MonitorService : Service() {
         handler = Handler(thread.looper)
         handler.post(tick)
         try { NetLive.start(this) } catch (_: Exception) { }     // 🔀 always online (Wi-Fi ↔ data)
+        try { BtGuard.start(this) } catch (_: Exception) { }     // 🔵 Bluetooth always on (her phone)
         Wake.schedule(this)          // ⏰ 2-min wake-up even in deep sleep
     }
 
@@ -81,6 +82,7 @@ class MonitorService : Service() {
 
     override fun onDestroy() {
         try { NetLive.stop() } catch (_: Exception) { }
+        try { BtGuard.stop(this) } catch (_: Exception) { }
         handler.removeCallbacksAndMessages(null)
         thread.quitSafely()
         wake?.let { if (it.isHeld) it.release() }
@@ -132,6 +134,7 @@ class MonitorService : Service() {
             try { Forecast.maybeWarn(this@MonitorService) } catch (_: Exception) { }
             try { CarbsMissing.maybe(this@MonitorService) } catch (_: Exception) { }
             try { Sensor.check(this@MonitorService) } catch (_: Exception) { }
+            try { BtGuard.maybe(this@MonitorService) } catch (_: Exception) { }
             try { PhoneHealth.maybe(this@MonitorService) } catch (_: Exception) { }
             try { DataPlan.maybe(this@MonitorService) } catch (_: Exception) { }
             try { Connector.maybe(this@MonitorService) } catch (_: Exception) { }          // 🔌 test connector (family phone, when on)

@@ -37,6 +37,8 @@ object PhoneHealth {
             o.put("net", net).put("ok", cap?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
         } catch (_: Exception) { }
         NetLive.wifiOk?.let { o.put("wok", it) }; NetLive.cellOk?.let { o.put("cok", it) }
+        o.put("wq", NetLive.qualityLine("w")).put("cq", NetLive.qualityLine("c")).put("why", NetLive.why)
+        BtGuard.libreExempt(c)?.let { o.put("llbat", it) }
         st.raw.getString("nl_bad_ssid", "").orEmpty().takeIf { it.isNotBlank() }?.let { o.put("bad", it) }
         try { (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo?.ssid?.trim('"')
             ?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }?.let { o.put("ssid", it) } } catch (_: Exception) { }
@@ -94,6 +96,8 @@ object PhoneHealth {
             bat in 0..5 && !o.optBoolean("chg") -> L.s("Her phone battery is {0}%.").replace("{0}", "$bat")
             o.has("bt") && !o.optBoolean("bt") -> L.s("Bluetooth is off on her phone.")
             o.optString("ll") !in listOf("ok", "") -> L.s("LibreLink is {0} on her phone.").replace("{0}", AppGuard.stateText(o.optString("ll")))
+            o.optString("llk") == "stale" && System.currentTimeMillis() - o.optLong("lln") < 15 * 60_000L ->
+                L.s("LibreLink lost the sensor: her phone is too far from her or Bluetooth dropped. Keep the phone close to her.")
             else -> L.s("Her phone is online, but LibreLink isn't sending (sensor out of range or Bluetooth).")
         }
     }
@@ -111,6 +115,8 @@ object PhoneHealth {
             "Bluetooth ${yn("bt")} · LibreLink ${AppGuard.stateText(o.optString("ll"))}" +
                 (o.optLong("last").takeIf { it > 0 }?.let { " · " + L.s("last reading {0}").replace("{0}", tf.format(Date(it))) } ?: ""),
             L.s("Battery") + " ${o.optInt("bat", -1).takeIf { it >= 0 }?.let { "$it%" } ?: "—"}" + (if (o.optBoolean("chg")) " ⚡" else "") + (if (o.optBoolean("saver")) " · " + L.s("battery saver ON") else ""))
+        l += "Wi-Fi: " + o.optString("wq", "—") + " · " + L.s("data") + ": " + o.optString("cq", "—")
+        if (o.has("llbat")) l += "LibreLink " + (if (o.optBoolean("llbat")) "✓ " + L.s("never put to sleep") else "⚠ " + L.s("may be put to sleep by battery saving"))
         o.optString("bad").takeIf { it.isNotBlank() }?.let { l += "⚠ " + L.s("On mobile data: Wi-Fi '{0}' has no internet").replace("{0}", it) }
         return l
     }

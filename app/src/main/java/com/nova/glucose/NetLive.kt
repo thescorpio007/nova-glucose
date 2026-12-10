@@ -45,46 +45,86 @@ object NetLive {
     private var lastProbe = 0L
     private val probes = HashMap<String, Pair<Long, Boolean>>()
 
-    fun on(c: Context) = Store(c).raw.getBoolean(ON, true)
-    fun setOn(c: Context, v: Boolean) { Store(c).raw.edit().putBoolean(ON, v).apply(); if (!v) restore(c); ErrorLog.e("Network", "always online ${if (v) "on" else "off"}") }
+    // ------------------------------------------------------------------ quality (response time, lost tests, speed)
+    const val SLOW_MS = 1000L            // response time above 1 s for 1 min = bad
+    const val LOST_MAX = 3               // 3 lost tests out of the last 12 = bad
+    const val MIN_MBS = 0.3              // speed below 0.3 MB/s on 2 tests in a row = bad
+    class Sample(val ts: Long, val ok: Boolean, val ms: Long)
+    private val hist = HashMap<String, ArrayDeque<Sample>>()
+    @Volatile var wifiMbs: Double? = null
+    private var slowSpeeds = 0
+    private var lastSpeed = 0L
+    @Volatile var why: String = ""
 
-    // ------------------------------------------------------------------ start / stop (MonitorService)
-    fun start(c: Context) {
-        if (thread != null) return
-        app = c.applicationContext
-        thread = HandlerThread("netlive").apply { start() }
-        h = Handler(thread!!.looper)
-        h!!.post(loop)
-    }
-    fun stop() { h?.removeCallbacksAndMessages(null); thread?.quitSafely(); thread = null; h = null }
+    private fun add(key: String, s: Sample) { val q = hist.getOrPut(key) { ArrayDeque() }; q.addLast(s); while (q.size > 12) q.removeFirst() }
+    fun samples(key: String): List<Sample> = hist[key]?.toList() ?: emptyList()
+    fun lost(key: String) = samples(key).count { !it.ok }
+    fun medianMs(key: String): Long? = samples(key).filter { it.ok }.map { it.ms }.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
+    private fun resetWifi() { hist.remove("w"); slowSpeeds = 0; wifiMbs = null; lastSpeed = 0L }
 
-    private val loop = object : Runnable {
-        override fun run() {
-            val c = app ?: return
-            val st = Store(c)
-            try { tick(c) } catch (e: Exception) { ErrorLog.e("Network", "always online: ${e.javaClass.simpleName}") }
-            h?.postDelayed(this, if (st.isPatient) 10_000L else 30_000L)
-        }
-    }
-
-    // ------------------------------------------------------------------ the check
-    private fun cm(c: Context) = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    private fun nets(c: Context, t: Int): List<Pair<Network, NetworkCapabilities>> = try {
-        cm(c).allNetworks.mapNotNull { n -> cm(c).getNetworkCapabilities(n)?.let { n to it } }.filter { it.second.hasTransport(t) && it.second.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
-    } catch (_: Exception) { emptyList() }
-
-    /** Real internet through this network: an empty Google "204" page (no data to speak of), cached 25 s. */
+    /** One test through this network: an empty Google "204" page; records success and response time. */
     private fun probe(key: String, n: Network): Boolean {
         val now = System.currentTimeMillis()
-        probes[key]?.let { if (now - it.first < 25_000L) return it.second }
+        probes[key]?.let { if (now - it.first < 8_000L) return it.second }
+        val t0 = System.currentTimeMillis()
         val ok = try {
             val u = n.openConnection(URL("http://connectivitycheck.gstatic.com/generate_204")) as HttpURLConnection
             u.connectTimeout = 5000; u.readTimeout = 5000; u.useCaches = false; u.instanceFollowRedirects = false
             val code = u.responseCode; u.disconnect(); code == 204
         } catch (_: Exception) { false }
         probes[key] = now to ok
+        add(key, Sample(now, ok, System.currentTimeMillis() - t0))
         return ok
     }
+
+    /** Wi-Fi only: ~200 KB download every 5 min (no mobile data used). */
+    private fun speed(n: Network) {
+        val now = System.currentTimeMillis(); if (now - lastSpeed < 5 * 60_000L) return
+        lastSpeed = now
+        val mbs = try {
+            val u = n.openConnection(URL("https://speed.cloudflare.com/__down?bytes=200000")) as HttpURLConnection
+            u.connectTimeout = 8000; u.readTimeout = 15000; u.useCaches = false
+            val t0 = System.nanoTime(); var total = 0L
+            u.inputStream.use { ins -> val buf = ByteArray(16384); while (true) { val r = ins.read(buf); if (r < 0) break; total += r } }
+            u.disconnect()
+            val sec = (System.nanoTime() - t0) / 1e9
+            if (total < 50_000 || sec <= 0) null else total / sec / 1_000_000.0
+        } catch (_: Exception) { null }
+        if (mbs == null) return
+        wifiMbs = mbs
+        slowSpeeds = if (mbs < MIN_MBS) slowSpeeds + 1 else 0
+    }
+
+    /** Why the Wi-Fi is bad right now, or "" when it is fine. */
+    private fun wifiBad(now: Long): String {
+        if (wifiOk == false && wifiBadSince > 0 && now - wifiBadSince >= BAD_AFTER) return L.s("no internet")
+        val s = samples("w")
+        val lastMin = s.filter { now - it.ts <= 65_000L }
+        if (lastMin.size >= 3 && lastMin.all { !it.ok || it.ms > SLOW_MS }) {
+            val m = lastMin.filter { it.ok }.map { it.ms }.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
+            return L.s("too slow (response {0})").replace("{0}", if (m == null) "—" else "%.1f s".format(java.util.Locale.US, m / 1000.0))
+        }
+        if (s.size >= 6 && s.count { !it.ok } >= LOST_MAX) return L.s("losing data ({0}/{1} tests lost)").replace("{0}", "${s.count { !it.ok }}").replace("{1}", "${s.size}")
+        if (slowSpeeds >= 2) return L.s("too slow ({0} MB/s)").replace("{0}", "%.2f".format(java.util.Locale.US, wifiMbs ?: 0.0))
+        return ""
+    }
+
+    /** Mobile data is usable and not worse than the bad Wi-Fi. */
+    private fun cellBetter(): Boolean {
+        if (cellOk != true) return false
+        val c = samples("c"); if (c.size >= 3 && c.count { !it.ok } >= LOST_MAX) return false
+        val cm = medianMs("c") ?: return true
+        return cm <= SLOW_MS * 2
+    }
+
+    fun qualityLine(key: String): String {
+        val s = samples(key); if (s.isEmpty()) return "—"
+        val m = medianMs(key)
+        return L.s("response {0}").replace("{0}", if (m == null) "—" else "$m ms") + " · " + L.s("lost {0}/{1}").replace("{0}", "${lost(key)}").replace("{1}", "${s.size}") +
+            (if (key == "w") wifiMbs?.let { " · " + "%.1f MB/s".format(java.util.Locale.US, it) } ?: "" else "")
+    }
+
+    private var goodSince = 0L
 
     private fun tick(c: Context) {
         val st = Store(c)
@@ -92,37 +132,41 @@ object NetLive {
         val wifi = nets(c, NetworkCapabilities.TRANSPORT_WIFI).firstOrNull()
         val cell = nets(c, NetworkCapabilities.TRANSPORT_CELLULAR).firstOrNull()
         val patient = st.isPatient && on
+        val now = System.currentTimeMillis()
         if (patient) { system(c); keepCell(c, true) }
-        // Wi-Fi: Android's own validation, and (patient) our own test
-        wifiOk = wifi?.let { (n, cap) -> cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) && (!patient || probe("w", n)) }
-        cellOk = cell?.let { (n, cap) -> cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) || (patient && probe("c", n)) }
-        // 3. Nova's own traffic on a live network (every phone)
+        if (wifi == null) resetWifi()
+        // Wi-Fi and data: Android's own validation + our own tests (response time, lost tests, speed) — every phone (4a)
+        wifiOk = wifi?.let { (n, cap) -> val p = on && probe("w", n); cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) && (!on || p) }
+        cellOk = cell?.let { (n, cap) -> val p = on && probe("c", n); cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) || p }
+        if (on && wifi != null && wifiOk == true) speed(wifi.first)
+        if (wifi != null && wifiOk == false) { if (wifiBadSince == 0L) wifiBadSince = now } else wifiBadSince = 0L
+        why = if (on && wifi != null) wifiBad(now) else ""
+        val bad = wifi != null && (wifiOk == false || why.isNotBlank())
+        // 3. Nova's own traffic on the better network (every phone)
         val target: Network? = when {
             !on -> null
-            wifi != null && wifiOk == true -> null                               // normal: let Android choose
-            cell != null && cellOk == true -> cell.first
+            !bad -> null                                                       // normal: let Android choose
+            cell != null && (cellOk == true && (wifiOk == false || cellBetter())) -> cell.first
             else -> null
         }
         if (target != bound) {
             try { cm(c).bindProcessToNetwork(target) } catch (_: Exception) { }
             bound = target
-            if (target != null) ErrorLog.e("Network", "Nova's own traffic moved to mobile data (Wi-Fi has no internet)")
+            ErrorLog.e("Network", if (target != null) "Nova's own traffic moved to mobile data (Wi-Fi ${why.ifBlank { L.s("no internet") }})" else "Nova's own traffic back on the phone's normal network")
         }
         if (!patient) return
-        // 2. watchdog (patient's phone)
-        val now = System.currentTimeMillis()
-        if (wifi != null && wifiOk == false) {
-            if (wifiBadSince == 0L) wifiBadSince = now
-            if (now - wifiBadSince >= BAD_AFTER && cellOk == true) dropWifi(c)
-        } else wifiBadSince = 0L
+        // 2. watchdog (her phone): drop a bad Wi-Fi when mobile data is better
+        if (bad && why.isNotBlank() && cellBetter()) dropWifi(c, why)
+        // back on Wi-Fi only after 2 min of good quality (no ping-pong notes)
+        if (wifi != null && !bad && wifiOk == true) { if (goodSince == 0L) goodSince = now } else goodSince = 0L
         val badSsid = st.raw.getString("nl_bad_ssid", "").orEmpty()
-        if (wifi != null && wifiOk == true && badSsid.isNotBlank()) {
+        if (badSsid.isNotBlank() && goodSince > 0 && now - goodSince >= 2 * 60_000L) {
             st.raw.edit().putString("nl_bad_ssid", "").putInt("nl_bad_id", -1).putLong("nl_retest", 0L).apply()
-            ErrorLog.e("Network", "Wi-Fi '$badSsid' has internet again → back on Wi-Fi")
+            ErrorLog.e("Network", "Wi-Fi '$badSsid' works well again → back on Wi-Fi")
             event(c, "wifi", badSsid)
         }
         val ra = st.raw.getLong("nl_retest", 0L)
-        if (ra in 1..now) retest(c)
+        if (ra in 1..now) { resetWifi(); retest(c) }
         mobileDataCheck(c)
     }
 
@@ -168,7 +212,7 @@ object NetLive {
 
     // ------------------------------------------------------------------ layer 2: drop the bad Wi-Fi (device owner)
     @Suppress("DEPRECATION", "MissingPermission")
-    private fun dropWifi(c: Context) {
+    private fun dropWifi(c: Context, why: String) {
         val st = Store(c)
         if (st.raw.getLong("nl_retest", 0L) > System.currentTimeMillis()) return
         val wm = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -182,9 +226,9 @@ object NetLive {
         val first = st.raw.getString("nl_bad_ssid", "").isNullOrBlank()
         st.raw.edit().putInt("nl_bad_id", if (done) id else -1).putString("nl_bad_ssid", ssid).putLong("nl_retest", System.currentTimeMillis() + RETEST).apply()
         wifiBadSince = 0L
-        if (!first) { ErrorLog.e("Network", "Wi-Fi '$ssid' still has no internet → dropped again (retest in 15 min)"); return }
-        ErrorLog.e("Network", "Wi-Fi '$ssid' has no internet → " + if (done) "disconnected, phone on mobile data (retest in 15 min)" else "Android moves apps to mobile data (not device owner: Wi-Fi kept)")
-        event(c, "data", ssid)
+        if (!first) { ErrorLog.e("Network", "Wi-Fi '$ssid' still bad ($why) → dropped again (retest in 15 min)"); return }
+        ErrorLog.e("Network", "Wi-Fi '$ssid' $why → " + if (done) "disconnected, phone on mobile data (retest in 15 min)" else "Android moves apps to mobile data (not device owner: Wi-Fi kept)")
+        event(c, "data", ssid, why)
     }
 
     @Suppress("DEPRECATION")
@@ -208,10 +252,10 @@ object NetLive {
     }
 
     // ------------------------------------------------------------------ family notes
-    private fun event(c: Context, to: String, ssid: String) {
+    fun event(c: Context, to: String, ssid: String, why: String = "") {
         val st = Store(c); val now = System.currentTimeMillis()
         val a = try { JSONArray(st.raw.getString("nl_log", "[]")) } catch (_: Exception) { JSONArray() }
-        a.put(JSONObject().put("to", to).put("ssid", ssid).put("ts", now))
+        a.put(JSONObject().put("to", to).put("ssid", ssid).put("why", why).put("ts", now))
         val keep = JSONArray(); for (i in maxOf(0, a.length() - 10) until a.length()) keep.put(a.get(i))
         st.raw.edit().putString("nl_log", keep.toString()).apply()
         if (st.syncFam.isNotBlank()) Db.get(c).queue("netsw-$now", "netsw")
@@ -223,7 +267,9 @@ object NetLive {
     }
 
     fun text(o: JSONObject): String = when (o.optString("to")) {
-        "data" -> L.s("Wi-Fi '{0}' has no internet → switched to mobile data").replace("{0}", o.optString("ssid"))
+        "data" -> if (o.optString("why").isNotBlank()) L.s("Wi-Fi '{0}' {1} → switched to mobile data").replace("{0}", o.optString("ssid")).replace("{1}", o.optString("why"))
+            else L.s("Wi-Fi '{0}' has no internet → switched to mobile data").replace("{0}", o.optString("ssid"))
+        "btfix" -> L.s("LibreLink lost the sensor for 10 min → Bluetooth restarted and LibreLink reopened")
         "wifi" -> L.s("back on Wi-Fi '{0}' (internet works again)").replace("{0}", o.optString("ssid"))
         "dataoff" -> L.s("mobile data is switched OFF — no backup if the Wi-Fi fails")
         else -> L.s("mobile data is on again")
@@ -241,7 +287,7 @@ object NetLive {
         val ts = it.optLong("ts")
         val a = try { JSONArray(st.raw.getString("sync_netsw", "[]")) } catch (_: Exception) { JSONArray() }
         for (i in 0 until a.length()) if (a.getJSONObject(i).optLong("ts") == ts) return ""
-        a.put(JSONObject().put("to", it.optString("to")).put("ssid", it.optString("ssid")).put("ts", ts))
+        a.put(JSONObject().put("to", it.optString("to")).put("ssid", it.optString("ssid")).put("why", it.optString("why")).put("ts", ts))
         val keep = JSONArray(); for (i in maxOf(0, a.length() - 10) until a.length()) keep.put(a.get(i))
         st.raw.edit().putString("sync_netsw", keep.toString()).apply()
         if (System.currentTimeMillis() - ts < 30 * 60_000L && st.onFor("net")) try {

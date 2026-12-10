@@ -2145,6 +2145,13 @@ class SettingsActivity : BaseActivity() {
             b.addView(Ui.text(this, (if (avoid) "✓" else "✗") + " " + L.s("Android: avoid bad Wi-Fi") + " · " + (if (always) "✓" else "✗") + " " + L.s("mobile data always active") +
                 (if (!Net.nfcAllowed(this)) "\n" + L.s("Needs the ADB secure-settings permission (same command as NFC).") else ""), 12f, if (avoid && always) Ui.GOOD else Ui.WARN))
             if (!Net.nfcAllowed(this)) b.addView(Ui.text(this, Net.ADB_NFC, 12f, Ui.ACCENT).apply { setTextIsSelectable(true) })
+            b.addView(Ui.text(this, "Wi-Fi: " + NetLive.qualityLine("w") + "\n" + L.s("Mobile data") + ": " + NetLive.qualityLine("c") +
+                (if (NetLive.why.isNotBlank()) "\n⚠ Wi-Fi " + NetLive.why else ""), 12f, if (NetLive.why.isNotBlank()) Ui.WARN else Ui.TEXT))
+            b.addView(Ui.text(this, L.s("Wi-Fi counts as bad: response above 1 s for 1 min, 3 of 12 tests lost, or below 0.3 MB/s twice."), 11.5f, Ui.MUTED))
+            val ex = BtGuard.libreExempt(this)
+            b.addView(Ui.text(this, "🔵 " + L.s("Bluetooth kept on; LibreLink restarted if it loses the sensor for 10 min.") + "\n" +
+                "LibreLink " + (if (ex == true) "✓ " + L.s("never put to sleep") else "⚠ " + L.s("may be put to sleep by battery saving — run once by ADB:")), 12f, if (ex == true) Ui.GOOD else Ui.WARN).apply { setPadding(0, Ui.dp(context, 6), 0, 0) })
+            if (ex != true) b.addView(Ui.text(this, BtGuard.ADB_LIBRE, 12f, Ui.ACCENT).apply { setTextIsSelectable(true) })
             b.addView(Ui.text(this, if (Net.owner(this)) L.s("Device owner: a Wi-Fi without internet for 30 s is disconnected (others can still connect) and retested every 15 min.")
                 else L.s("Not device owner: Nova can't disconnect a bad Wi-Fi; Android's switch and Nova's own traffic still move to data."), 12f, Ui.MUTED))
             val bad = st.raw.getString("nl_bad_ssid", "").orEmpty()
