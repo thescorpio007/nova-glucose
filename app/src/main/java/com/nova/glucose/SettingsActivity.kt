@@ -2118,6 +2118,30 @@ class SettingsActivity : BaseActivity() {
     private fun renderNet() {
         val b = netBox; b.removeAllViews()
         b.addView(Ui.text(this, Net.line(this), 14f, Ui.TEXT))
+        // 🔀 Always online (Wi-Fi ↔ mobile data)
+        b.addView(Ui.text(this, "🔀 " + L.s("Always online (Wi-Fi ↔ data)"), 14.5f, Ui.TEXT, true).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 2)) })
+        if (st.isPatient) {
+            val sw = switch(L.s("Move to mobile data when the Wi-Fi has no internet"), NetLive.on(this))
+            sw.setOnCheckedChangeListener { _, v -> NetLive.setOn(this, v); renderNet() }
+            b.addView(sw)
+            val (avoid, always) = NetLive.systemState(this)
+            val wOk = NetLive.wifiOk; val cOk = NetLive.cellOk
+            b.addView(Ui.text(this, L.s("Wi-Fi internet") + " " + (when (wOk) { true -> "✓"; false -> "✗"; else -> "—" }) + " · " +
+                L.s("Mobile data internet") + " " + (when (cOk) { true -> "✓"; false -> "✗"; else -> "—" }), 13f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 4), 0, 0) })
+            b.addView(Ui.text(this, (if (avoid) "✓" else "✗") + " " + L.s("Android: avoid bad Wi-Fi") + " · " + (if (always) "✓" else "✗") + " " + L.s("mobile data always active") +
+                (if (!Net.nfcAllowed(this)) "\n" + L.s("Needs the ADB secure-settings permission (same command as NFC).") else ""), 12f, if (avoid && always) Ui.GOOD else Ui.WARN))
+            if (!Net.nfcAllowed(this)) b.addView(Ui.text(this, Net.ADB_NFC, 12f, Ui.ACCENT).apply { setTextIsSelectable(true) })
+            b.addView(Ui.text(this, if (Net.owner(this)) L.s("Device owner: a Wi-Fi without internet for 30 s is disconnected (others can still connect) and retested every 15 min.")
+                else L.s("Not device owner: Nova can't disconnect a bad Wi-Fi; Android's switch and Nova's own traffic still move to data."), 12f, Ui.MUTED))
+            val bad = st.raw.getString("nl_bad_ssid", "").orEmpty()
+            if (bad.isNotBlank()) b.addView(Ui.text(this, "⚠ " + L.s("On mobile data: Wi-Fi '{0}' has no internet").replace("{0}", bad), 13f, Ui.WARN))
+        }
+        val lg = if (st.isPatient) NetLive.log(this) else NetLive.log(this, "sync_netsw")
+        if (lg.isNotEmpty()) {
+            val tf = java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())
+            b.addView(Ui.text(this, if (st.isPatient) L.s("Last switches") else L.s("Her phone — last switches"), 12.5f, Ui.TEXT, true).apply { setPadding(0, Ui.dp(context, 6), 0, 0) })
+            lg.take(5).forEach { b.addView(Ui.text(this, tf.format(java.util.Date(it.optLong("ts"))) + " · " + NetLive.text(it), 12f, Ui.MUTED)) }
+        } else if (!st.isPatient) b.addView(Ui.text(this, L.s("Her phone moves to mobile data by itself when the Wi-Fi has no internet; you get a short note at each switch."), 12f, Ui.MUTED))
         if (st.isPatient) {
             val own = Net.owner(this)
             b.addView(Ui.text(this, if (own) "✓ Device owner: Nova turns Wi-Fi on by itself, keeps mobile data and airplane mode locked, and can't be uninstalled."

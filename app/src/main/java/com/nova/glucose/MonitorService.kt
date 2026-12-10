@@ -70,6 +70,7 @@ class MonitorService : Service() {
         thread = HandlerThread("monitor").apply { start() }
         handler = Handler(thread.looper)
         handler.post(tick)
+        try { NetLive.start(this) } catch (_: Exception) { }     // 🔀 always online (Wi-Fi ↔ data)
         Wake.schedule(this)          // ⏰ 2-min wake-up even in deep sleep
     }
 
@@ -79,6 +80,7 @@ class MonitorService : Service() {
     }
 
     override fun onDestroy() {
+        try { NetLive.stop() } catch (_: Exception) { }
         handler.removeCallbacksAndMessages(null)
         thread.quitSafely()
         wake?.let { if (it.isHeld) it.release() }
