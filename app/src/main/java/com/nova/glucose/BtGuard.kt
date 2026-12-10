@@ -48,9 +48,10 @@ object BtGuard {
     }
     fun stop(c: Context) { rx?.let { try { c.applicationContext.unregisterReceiver(it) } catch (_: Exception) { } }; rx = null }
 
-    fun libreExempt(c: Context): Boolean? = try {
-        (c.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(PhoneHealth.libre(c) ?: return null)
-    } catch (_: Exception) { null }
+    fun libreExempt(c: Context): Boolean? {
+        val p = PhoneHealth.libre(c) ?: return null
+        return try { (c.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(p) } catch (_: Exception) { null }
+    }
 
     /** Every minute (her phone): LibreLink signal loss → voice + recovery. */
     fun maybe(c: Context) {

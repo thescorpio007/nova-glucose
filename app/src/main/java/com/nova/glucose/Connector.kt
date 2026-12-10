@@ -353,6 +353,7 @@ object Connector {
                 try { FamilySync.members(c).mapIndexed { i, m -> "phone ${i + 1}${if (m.third) " (this phone)" else ""} · last seen ${t(m.second)}" }.joinToString("\n") } catch (e: Exception) { "members: ${e.message}" }
             "network" -> Net.line(c) + "\nWi-Fi internet ${NetLive.wifiOk} · data internet ${NetLive.cellOk} · always online ${NetLive.on(c)}" +
                 "\nAndroid avoid-bad-Wi-Fi / data-always-on: ${NetLive.systemState(c)} · device owner ${Net.owner(c)} · secure settings ${Net.nfcAllowed(c)}" +
+                "\nWi-Fi quality: ${NetLive.qualityLine("w")} · data: ${NetLive.qualityLine("c")} · bad: ${NetLive.why.ifBlank { "no" }}" +
                 "\nbad Wi-Fi now: ${st.raw.getString("nl_bad_ssid", "").orEmpty().ifBlank { "—" }}\nswitches:\n" +
                 NetLive.log(c).joinToString("\n") { t(it.optLong("ts")) + " · " + NetLive.text(it) }.ifBlank { "none" } +
                 "\n" + File(c.filesDir, "errlog.txt").let { f -> if (f.exists()) f.readLines().filter { "| Network" in it || "| Libre " in it || "| Sync" in it }.takeLast(60).joinToString("\n") else "" }

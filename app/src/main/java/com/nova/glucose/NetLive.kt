@@ -45,6 +45,34 @@ object NetLive {
     private var lastProbe = 0L
     private val probes = HashMap<String, Pair<Long, Boolean>>()
 
+    fun on(c: Context) = Store(c).raw.getBoolean(ON, true)
+    fun setOn(c: Context, v: Boolean) { Store(c).raw.edit().putBoolean(ON, v).apply(); if (!v) restore(c); ErrorLog.e("Network", "always online ${if (v) "on" else "off"}") }
+
+    // ------------------------------------------------------------------ start / stop (MonitorService)
+    fun start(c: Context) {
+        if (thread != null) return
+        app = c.applicationContext
+        thread = HandlerThread("netlive").apply { start() }
+        h = Handler(thread!!.looper)
+        h!!.post(loop)
+    }
+    fun stop() { h?.removeCallbacksAndMessages(null); thread?.quitSafely(); thread = null; h = null }
+
+    private val loop = object : Runnable {
+        override fun run() {
+            val c = app ?: return
+            val st = Store(c)
+            try { tick(c) } catch (e: Exception) { ErrorLog.e("Network", "always online: ${e.javaClass.simpleName}") }
+            h?.postDelayed(this, if (st.isPatient) 10_000L else 20_000L)
+        }
+    }
+
+    // ------------------------------------------------------------------ the check
+    private fun cm(c: Context) = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    private fun nets(c: Context, t: Int): List<Pair<Network, NetworkCapabilities>> = try {
+        cm(c).allNetworks.mapNotNull { n -> cm(c).getNetworkCapabilities(n)?.let { n to it } }.filter { it.second.hasTransport(t) && it.second.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
+    } catch (_: Exception) { emptyList() }
+
     // ------------------------------------------------------------------ quality (response time, lost tests, speed)
     const val SLOW_MS = 1000L            // response time above 1 s for 1 min = bad
     const val LOST_MAX = 3               // 3 lost tests out of the last 12 = bad
