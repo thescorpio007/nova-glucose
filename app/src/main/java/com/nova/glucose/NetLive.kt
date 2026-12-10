@@ -96,7 +96,7 @@ object NetLive {
         probes[key]?.let { if (now - it.first < 8_000L) return it.second }
         val t0 = System.currentTimeMillis()
         val ok = try {
-            val u = n.openConnection(URL("http://connectivitycheck.gstatic.com/generate_204")) as HttpURLConnection
+            val u = n.openConnection(URL("https://www.google.com/generate_204")) as HttpURLConnection
             u.connectTimeout = 5000; u.readTimeout = 5000; u.useCaches = false; u.instanceFollowRedirects = false
             val code = u.responseCode; u.disconnect(); code == 204
         } catch (_: Exception) { false }
@@ -202,8 +202,8 @@ object NetLive {
     private var sysLast = 0L
     private fun system(c: Context) {
         val now = System.currentTimeMillis(); if (now - sysLast < 10 * 60_000L) return
+        if (!Net.nfcAllowed(c)) return              // WRITE_SECURE_SETTINGS (ADB) — retried every 10 s until granted
         sysLast = now
-        if (!Net.nfcAllowed(c)) return              // WRITE_SECURE_SETTINGS (ADB)
         try {
             val r = c.contentResolver
             if (Settings.Global.getString(r, "network_avoid_bad_wifi") != "1") { Settings.Global.putString(r, "network_avoid_bad_wifi", "1"); ErrorLog.e("Network", "Android 'avoid bad Wi-Fi' switched on") }
