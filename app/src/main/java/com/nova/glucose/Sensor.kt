@@ -142,8 +142,9 @@ object Sensor {
         if (!Store(c).onFor("sensor")) return
         try {
             val nm = c.getSystemService(NotificationManager::class.java) ?: return
-            val ok = PendingIntent.getBroadcast(c, NOTE_NEW, Intent(c, SensorReceiver::class.java).putExtra("a", "ok"),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            // "Confirm" opens the confirmation popup in Settings — nothing is confirmed without it
+            val ok = PendingIntent.getActivity(c, NOTE_NEW + 3, Intent(c, SettingsActivity::class.java).putExtra("section", "sensor").putExtra("confirm_sensor", true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val end = start + days(c) * DAY
             val text = L.s("Started {0} · ends {1}. Confirm, or correct the time.").replace("{0}", fmt(start)).replace("{1}", fmt(end))
             nm.notify(NOTE_NEW, builder(c).setSmallIcon(c.applicationInfo.icon).setContentTitle("🩹 " + L.s("New sensor detected"))
@@ -230,5 +231,5 @@ object Sensor {
 }
 
 class SensorReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent?) { if (i?.getStringExtra("a") == "ok") Sensor.confirm(c.applicationContext) }
+    override fun onReceive(c: Context, i: Intent?) { }     // kept for old notifications: confirming now needs the popup
 }

@@ -704,9 +704,10 @@ class SettingsActivity : BaseActivity() {
         root.addView(Ui.signature(this))
         setContentView(sv)
         allViews = root
-        intent?.getStringExtra("section")?.let { sec -> (if (sec == "sensor") sensorHead else if (sec == "plan") planHead else null)?.let { h -> sv.post { sv.scrollTo(0, h.top) } } }
         renderSounds()
         setupFolds()
+        intent?.getStringExtra("section")?.let { sec -> openSection(when (sec) { "sensor" -> "🩹 Sensor"; "plan" -> "📶 Mobile data plan"; "net" -> "📶 Network"; else -> sec }) }
+        if (intent?.getBooleanExtra("confirm_sensor", false) == true) root.post { confirmSensorDialog() }
         renderLock()
         val app = applicationContext
         Thread { val note = Sounds.repair(app); if (note.isNotBlank()) runOnUiThread { soundNote = note; renderSounds(); renderLock() } }.start()
@@ -1221,29 +1222,92 @@ class SettingsActivity : BaseActivity() {
         }
     }
 
-    // ---------------------------------------------------------- folding sections
-    private class Fold(val head: TextView, val body: View, val title: String)
+    // ---------------------------------------------------------- folding sections, numbered (like Nova IPTV)
+    private class Fold(val head: TextView, val bodies: MutableList<View>, val title: String, var num: Int, val extra: MutableList<Fold> = mutableListOf()) {
+        val body: View get() = bodies.first()
+    }
     private val folds = mutableListOf<Fold>()
+
+    /** Fixed numbers — never moved or reused. Sections sharing a number are shown as one. */
+    private val NUMS = linkedMapOf(
+        "This phone" to 1, "LibreLinkUp connection" to 2, "Alerts (mg/dL)" to 3, "Urgent alarm (rings through silent and Do Not Disturb)" to 4,
+        "Notifications and watch (this phone only)" to 5, "Profile and insulin (as prescribed — reference only)" to 6, "Carb plan (grams)" to 7,
+        "AI (Ask AI & photo carbs)" to 8, "How photo carb estimates work" to 8, "🩹 Sensor" to 9, "📶 Network" to 10, "📶 Mobile data plan" to 11,
+        "📡 LibreLink relay (second connection)" to 12, "🛡 Protected apps" to 13, "Parental control" to 13, "Family sync (all phones)" to 14,
+        "Huawei watch data (Health Connect)" to 15, "Backup & Download folder" to 16, "Google Drive backup" to 16, "⬆ Updates" to 17,
+        "🔌 Test connector" to 18, "About" to 19)
+    private val NAMES = mapOf(5 to "🔊 Notifications, sounds & watch", 8 to "✨ AI (Ask Nova & photo carbs)", 10 to "📶 Network & always online",
+        11 to "📊 Mobile data plan", 13 to "🛡 Protected apps & parental control", 16 to "💾 Backup (phone & Google Drive)")
+    private var searchBox: EditText? = null
 
     private fun setupFolds() {
         val kids = (0 until root.childCount).map { root.getChildAt(it) }
-        for (k in 0 until kids.size - 1) {
-            val v = kids[k]
-            if (v !is TextView || v.tag != "section") continue
-            val f = Fold(v, kids[k + 1], (v.contentDescription ?: v.text).toString().uppercase())
-            folds += f
+        val heads = kids.indices.filter { kids[it] is TextView && kids[it].tag == "section" }
+        if (heads.isEmpty()) return
+        val lead = kids.subList(0, heads.first())
+        val sig = kids.last()
+        val all = mutableListOf<Fold>()
+        heads.forEachIndexed { hi, k ->
+            val end = if (hi + 1 < heads.size) heads[hi + 1] else kids.size - 1
+            val v = kids[k] as TextView
+            val en = (v.contentDescription ?: v.text).toString()
+            val bodies = kids.subList(k + 1, maxOf(k + 1, end)).toMutableList()
+            if (bodies.isEmpty()) bodies += View(this)
+            all += Fold(v, bodies, en.uppercase(), NUMS[en] ?: (20 + hi))
+        }
+        // merge sections sharing a number into the first one
+        val byNum = all.groupBy { it.num }.toSortedMap()
+        folds.clear()
+        byNum.values.forEach { g -> val f = g.first(); g.drop(1).forEach { o -> f.bodies += o.head; f.bodies += o.bodies; o.head.tag = "free" }; folds += f }
+        // rebuild the page in number order: lead · search · sections · signature
+        root.removeAllViews()
+        lead.forEach { root.addView(it) }
+        searchBox = Ui.input(this, "🔎 " + L.s("Search settings…"), multi = false).apply {
+            tag = "free"
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                override fun afterTextChanged(e: android.text.Editable?) { filter(e?.toString().orEmpty()) }
+            })
+        }
+        root.addView(searchBox, Ui.lp(top = Ui.dp(this, 8)))
+        folds.forEach { f -> root.addView(f.head); f.bodies.forEach { b -> (b.parent as? android.view.ViewGroup)?.removeView(b); root.addView(b) } }
+        if (sig.parent == null) root.addView(sig)
+        folds.forEach { f ->
+            val v = f.head
             v.tag = "free"
             v.background = Ui.round(Ui.CARD, Ui.dp(this, 14).toFloat())
             v.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12))
-            (v.layoutParams as? LinearLayout.LayoutParams)?.topMargin = Ui.dp(this, 8)
-            v.setOnClickListener {
-                val open = f.body.visibility != View.VISIBLE
-                f.body.visibility = if (open) View.VISIBLE else View.GONE
-                if (open) st.settingsOpen = f.title
-                renderFold(f)
-            }
-            f.body.visibility = if (f.title == st.settingsOpen) View.VISIBLE else View.GONE
-            renderFold(f)
+            (v.layoutParams as? LinearLayout.LayoutParams)?.topMargin = Ui.dp(this, 6)
+            v.setOnClickListener { setOpen(f, f.body.visibility != View.VISIBLE); if (f.body.visibility == View.VISIBLE) st.settingsOpen = f.title }
+            setOpen(f, f.title == st.settingsOpen)
+        }
+    }
+
+    private fun setOpen(f: Fold, open: Boolean) {
+        f.bodies.forEach { b -> b.visibility = if (open) View.VISIBLE else View.GONE }
+        renderFold(f)
+    }
+
+    /** Opens one section by its English name (e.g. from a notification) and scrolls to it. */
+    private fun openSection(en: String) {
+        val f = folds.firstOrNull { it.title == en.uppercase() || it.bodies.any { b -> b is TextView && (b.contentDescription?.toString() ?: "") == en } } ?: return
+        setOpen(f, true); st.settingsOpen = f.title
+        (root.parent as? ScrollView)?.let { sv -> sv.post { sv.scrollTo(0, f.head.top) } }
+    }
+
+    private fun filter(q: String) {
+        val t = q.trim().lowercase()
+        fun text(v: View): String = when (v) {
+            is TextView -> (v.text?.toString().orEmpty() + " " + (v.hint ?: "")).lowercase()
+            is android.view.ViewGroup -> (0 until v.childCount).joinToString(" ") { text(v.getChildAt(it)) }
+            else -> ""
+        }
+        folds.forEach { f ->
+            if (t.isEmpty()) { f.head.visibility = View.VISIBLE; setOpen(f, f.title == st.settingsOpen); return@forEach }
+            val hit = (f.head.text.toString().lowercase() + " " + L.s(NAMES[f.num] ?: "").lowercase()).contains(t) || f.bodies.any { text(it).contains(t) } || "${f.num}" == t
+            f.head.visibility = if (hit) View.VISIBLE else View.GONE
+            setOpen(f, hit)
         }
     }
 
@@ -1252,7 +1316,7 @@ class SettingsActivity : BaseActivity() {
     private fun renderFold(f: Fold) {
         val open = f.body.visibility == View.VISIBLE
         val sb = android.text.SpannableStringBuilder()
-        sb.append(L.s((f.head.contentDescription ?: f.title).toString()).uppercase()).append(if (open) "   ▴" else "   ▾")
+        sb.append("${f.num} · ").append(L.s(NAMES[f.num] ?: (f.head.contentDescription ?: f.title).toString())).append(if (open) "   ⌄" else "   ›")
         sb.setSpan(android.text.style.ForegroundColorSpan(Ui.TEXT), 0, sb.length, 0)
         val sum = L.s(summary(f.title))
         if (sum.isNotBlank()) {
@@ -1737,7 +1801,7 @@ class SettingsActivity : BaseActivity() {
                 14f, if (i.end - System.currentTimeMillis() < 24 * 3600_000L) Ui.WARN else Ui.TEXT))
             b.addView(Ui.text(this, (if (i.manual) L.s("Entered by hand") else L.s("Detected from LibreLinkUp") + " · " + L.s("serial …{0}").replace("{0}", i.sn.takeLast(4))) +
                 " · " + (if (i.confirmed) "✓ " + L.s("confirmed") else "⏳ " + L.s("not confirmed yet")), 12.5f, if (i.confirmed) Ui.GOOD else Ui.MUTED))
-            if (!i.confirmed) b.addView(Ui.button(this, L.s("Confirm ✓"), true) { Sensor.confirm(this); renderSensor() }, Ui.lp(top = Ui.dp(this, 6)))
+            if (!i.confirmed) b.addView(Ui.button(this, L.s("Confirm new sensor…"), true) { confirmSensorDialog() }, Ui.lp(top = Ui.dp(this, 6)))
         }
         if (Sensor.warmingUp(this)) b.addView(Ui.text(this, "🩹 " + L.s("Sensor warming up until {0} — no-signal alarm paused (ends at the first reading)").replace("{0}", Sensor.fmt(Sensor.warmUntil(this))), 13f, Ui.WARN).apply { setPadding(0, Ui.dp(context, 6), 0, 0) })
         val wr = Ui.row(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
@@ -1773,10 +1837,9 @@ class SettingsActivity : BaseActivity() {
             Sensor.setModel(this, me.text.toString(), d); Ui.toast(this, "Saved"); renderSensor()
         }, Ui.lp(top = Ui.dp(this, 6)))
         val r2 = Ui.row(this)
-        r2.addView(Ui.button(this, L.s("🕐 Correct start")) { pickDateTime(i?.start ?: System.currentTimeMillis()) { t -> Sensor.correctStart(this, t); renderSensor() } }, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6)))
+        r2.addView(Ui.button(this, L.s("🕐 Correct start")) { pickDateTime(i?.start ?: System.currentTimeMillis()) { t -> confirmSensorDialog(t) { Sensor.correctStart(this, t) } } }, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6)))
         r2.addView(Ui.button(this, L.s("＋ New sensor started now")) {
-            Tr.Builder(this).setMessage(L.s("A new sensor was started now?")).setPositiveButton(L.s("Yes")) { _, _ -> Sensor.startedNow(this); renderSensor() }
-                .setNegativeButton(L.s("Cancel"), null).show()
+            confirmSensorDialog(System.currentTimeMillis()) { Sensor.startedNow(this) }
         }, Ui.lp(0, weight = 1f))
         b.addView(r2, Ui.lp(top = Ui.dp(this, 6)))
         val h = Sensor.history(this).takeLast(5).reversed()
@@ -1838,37 +1901,70 @@ class SettingsActivity : BaseActivity() {
     // ============================================================== 📶 Mobile data plan
     private fun renderPlan() {
         val b = planBox; b.removeAllViews()
-        if (!st.isPatient) DataPlan.patientLine(this)?.let { b.addView(Ui.text(this, "📱 $it", 14f, Ui.TEXT, true)); b.addView(Ui.text(this, "", 4f, Ui.MUTED)) }
+        if (!st.isPatient) DataPlan.patientLine(this)?.let { b.addView(Ui.text(this, "📱 $it", 13.5f, Ui.TEXT, true)); b.addView(Ui.text(this, "", 4f, Ui.MUTED)) }
         val df = java.text.SimpleDateFormat("EEE d MMM yyyy", java.util.Locale.getDefault())
+        val daily = DataPlan.mode(this) == "daily"
         if (DataPlan.on(this)) {
-            val e = DataPlan.end(this); val left = (e - System.currentTimeMillis()) / (24 * 3600_000L)
-            b.addView(Ui.text(this, L.s("This phone: renewed {0}").replace("{0}", df.format(java.util.Date(DataPlan.start(this)))) + "\n" +
-                L.s("Ends {0}").replace("{0}", df.format(java.util.Date(e))) + " · " + (if (left >= 0) L.s("{0} days left").replace("{0}", "$left") else L.s("ended")),
-                14f, if (left <= 3) Ui.WARN else Ui.TEXT))
-            val used = DataPlan.usedGb(this); val g = DataPlan.gb(this)
-            if (used != null) b.addView(Ui.text(this, L.s("Mobile data used this period") + ": " + "%.2f GB".format(java.util.Locale.US, used) + (if (g > 0) " / %.0f GB (%d%%)".format(java.util.Locale.US, g, (used * 100 / g).toInt()) else ""), 13f, Ui.TEXT))
+            val e = DataPlan.end(this); val used = DataPlan.usedGb(this); val g = DataPlan.gb(this)
+            if (daily) {
+                b.addView(Ui.text(this, L.s("Today"), 14f, Ui.TEXT, true))
+                if (used != null && g > 0) {
+                    b.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progress = (used / g * 1000).toInt().coerceIn(0, 1000) }, Ui.lp(top = Ui.dp(this, 4)))
+                    b.addView(Ui.text(this, "%.2f / %.2f GB ".format(java.util.Locale.US, used, g) + L.s("used") + " · " + "%.2f GB ".format(java.util.Locale.US, maxOf(0.0, g - used)) + L.s("left"), 13.5f, if (used >= g * DataPlan.warn2(this) / 100) Ui.WARN else Ui.TEXT, true))
+                } else if (used == null) b.addView(Ui.text(this, L.s("Usage can't be counted yet — allow usage access below."), 12.5f, Ui.WARN))
+                val mins = (e - System.currentTimeMillis()) / 60_000
+                b.addView(Ui.text(this, L.s("Renews by itself at {0}").replace("{0}", DataPlan.hm(DataPlan.renewMin(this))) + " · " + L.s("in {0}").replace("{0}", "${mins / 60} h ${mins % 60} min"), 12.5f, Ui.MUTED))
+            } else {
+                val left = (e - System.currentTimeMillis()) / (24 * 3600_000L)
+                b.addView(Ui.text(this, L.s("This phone: renewed {0}").replace("{0}", df.format(java.util.Date(DataPlan.start(this)))) + "\n" +
+                    L.s("Ends {0}").replace("{0}", df.format(java.util.Date(e))) + " · " + (if (left >= 0) L.s("{0} days left").replace("{0}", "$left") else L.s("ended")),
+                    14f, if (left <= 3) Ui.WARN else Ui.TEXT))
+                if (used != null) b.addView(Ui.text(this, L.s("Mobile data used this period") + ": " + "%.2f GB".format(java.util.Locale.US, used) + (if (g > 0) " / %.0f GB (%d%%)".format(java.util.Locale.US, g, (used * 100 / g).toInt()) else ""), 13f, Ui.TEXT))
+            }
             if (DataPlan.note(this).isNotBlank()) b.addView(Ui.text(this, DataPlan.note(this), 12.5f, Ui.MUTED))
             val r = Ui.row(this)
-            r.addView(Ui.button(this, L.s("Renewed ✓"), true) { DataPlan.renewed(this); renderPlan(); Ui.toast(this, "Saved") }, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6)))
-            r.addView(Ui.button(this, L.s("🗑 Remove plan")) { DataPlan.clear(this); renderPlan() }, Ui.lp(0, weight = 1f))
+            if (!daily) r.addView(Ui.button(this, L.s("Renewed ✓…"), true) { confirmRenewDialog() }, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6)))
+            r.addView(Ui.button(this, L.s("🗑 Remove plan")) {
+                Tr.Builder(this).setMessage(L.s("Remove this phone's data plan?")).setPositiveButton(L.s("Remove")) { _, _ -> DataPlan.clear(this); renderPlan() }.setNegativeButton(L.s("Cancel"), null).show()
+            }, Ui.lp(0, weight = 1f))
             b.addView(r, Ui.lp(top = Ui.dp(this, 8)))
+            // 🛡 reserve (her phone)
+            if (st.isPatient) {
+                val paused = DataPlan.paused(this)
+                b.addView(Ui.text(this, "🛡 " + L.s("Data reserve") + ": " + (if (paused.isEmpty()) "✓ " + L.s("no app paused") else "⏸ " + L.s("paused") + ": " + paused.joinToString(", ") { DataPlan.label(this, it) }),
+                    13f, if (paused.isEmpty()) Ui.GOOD else Ui.WARN).apply { setPadding(0, Ui.dp(context, 8), 0, 0) })
+                val top = try { DataPlan.perApp(this).take(8) } catch (_: Exception) { emptyList() }
+                if (top.isNotEmpty()) {
+                    b.addView(Ui.text(this, L.s("Mobile data by app (this period) — tap to allow / not allow pausing"), 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 6), 0, Ui.dp(context, 2)) })
+                    val allow = DataPlan.allowList(this)
+                    top.forEach { (pk, mb) ->
+                        val ok = pk in allow
+                        b.addView(Ui.button(this, (if (ok) "✓ " + L.s("never paused") else "⏸ " + L.s("can be paused")) + " · " + DataPlan.label(this, pk) + " · " + "%.0f MB".format(java.util.Locale.US, mb)) {
+                            DataPlan.setAllow(this, pk, !ok); renderPlan() }, Ui.lp(top = Ui.dp(this, 3)))
+                    }
+                }
+            }
         } else b.addView(Ui.text(this, "Enter this phone's mobile data plan to be reminded before it ends.", 13f, Ui.MUTED))
 
         // edit form
-        var startTs = if (DataPlan.on(this)) DataPlan.start(this) else System.currentTimeMillis()
-        var endTs = if (DataPlan.mode(this) == "end" && DataPlan.on(this)) DataPlan.end(this) else startTs + 30L * 24 * 3600_000
         var mode = DataPlan.mode(this)
-        b.addView(Ui.text(this, L.s("Renewal date"), 13f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 12), 0, Ui.dp(context, 4)) })
+        var startTs = if (DataPlan.on(this)) DataPlan.start(this) else System.currentTimeMillis()
+        var endTs = if (mode == "end" && DataPlan.on(this)) DataPlan.end(this) else startTs + 30L * 24 * 3600_000
+        var renewMin = DataPlan.renewMin(this)
+        b.addView(Ui.text(this, L.s("Plan type"), 13f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 12), 0, Ui.dp(context, 4)) })
+        val modes = listOf("daily" to L.s("Daily"), "monthly" to L.s("Monthly"), "days" to L.s("Days"), "end" to L.s("End date"))
+        val mr = Ui.row(this); val mbs = mutableListOf<android.widget.Button>()
+        val startLbl = Ui.text(this, L.s("Renewal date"), 13f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 8), 0, Ui.dp(context, 4)) }
         lateinit var sb: android.widget.Button
         sb = Ui.button(this, df.format(java.util.Date(startTs))) {
             val cal = java.util.Calendar.getInstance().apply { timeInMillis = startTs }
             android.app.DatePickerDialog(this, { _, y, m, d -> cal.set(y, m, d, 0, 0, 0); startTs = cal.timeInMillis; sb.text = df.format(java.util.Date(startTs)) },
                 cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
         }
-        b.addView(sb)
-        b.addView(Ui.text(this, L.s("Plan length"), 13f, Ui.TEXT).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 4)) })
-        val modes = listOf("days" to L.s("Number of days"), "monthly" to L.s("Monthly (same date)"), "end" to L.s("Set end date"))
-        val mr = Ui.row(this); val mbs = mutableListOf<android.widget.Button>()
+        lateinit var rb: android.widget.Button
+        rb = Ui.button(this, L.s("Renews every day at") + " " + DataPlan.hm(renewMin)) {
+            android.app.TimePickerDialog(this, { _, h, mi -> renewMin = h * 60 + mi; rb.text = L.s("Renews every day at") + " " + DataPlan.hm(renewMin) }, renewMin / 60, renewMin % 60, true).show()
+        }
         val daysE = Ui.input(this, L.s("days"), multi = false).apply { setText("${DataPlan.days(context)}"); inputType = InputType.TYPE_CLASS_NUMBER }
         lateinit var eb: android.widget.Button
         eb = Ui.button(this, L.s("Ends") + " " + df.format(java.util.Date(endTs))) {
@@ -1876,30 +1972,73 @@ class SettingsActivity : BaseActivity() {
             android.app.DatePickerDialog(this, { _, y, m, d -> cal.set(y, m, d, 23, 59, 0); endTs = cal.timeInMillis; eb.text = L.s("Ends") + " " + df.format(java.util.Date(endTs)) },
                 cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
         }
-        fun showMode() { mbs.forEachIndexed { k, x -> x.alpha = if (modes[k].first == mode) 1f else 0.45f }; daysE.visibility = if (mode == "days") View.VISIBLE else View.GONE; eb.visibility = if (mode == "end") View.VISIBLE else View.GONE }
+        val gbE = Ui.input(this, L.s("GB in the plan (optional)"), multi = false).apply { setText(DataPlan.gb(context).takeIf { it > 0 }?.let { "%.2f".format(java.util.Locale.US, it).trimEnd('0').trimEnd('.') } ?: ""); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        fun showMode() {
+            mbs.forEachIndexed { k, x -> x.alpha = if (modes[k].first == mode) 1f else 0.45f }
+            val d = mode == "daily"
+            startLbl.visibility = if (d) View.GONE else View.VISIBLE; sb.visibility = startLbl.visibility
+            rb.visibility = if (d) View.VISIBLE else View.GONE
+            daysE.visibility = if (mode == "days") View.VISIBLE else View.GONE; eb.visibility = if (mode == "end") View.VISIBLE else View.GONE
+            gbE.hint = if (d) L.s("Data per day (GB), e.g. 1") else L.s("GB in the plan (optional)")
+        }
         modes.forEach { (k, t) -> val x = Ui.button(this, t) { mode = k; showMode() }; mbs += x; mr.addView(x, Ui.lp(0, weight = 1f, end = Ui.dp(this, 4))) }
-        b.addView(mr); b.addView(daysE, Ui.lp(top = Ui.dp(this, 6))); b.addView(eb, Ui.lp(top = Ui.dp(this, 6))); showMode()
+        b.addView(mr); b.addView(startLbl); b.addView(sb); b.addView(rb, Ui.lp(top = Ui.dp(this, 6))); b.addView(daysE, Ui.lp(top = Ui.dp(this, 6))); b.addView(eb, Ui.lp(top = Ui.dp(this, 6)))
         val gr = Ui.row(this)
-        val gbE = Ui.input(this, L.s("GB in the plan (optional)"), multi = false).apply { setText(DataPlan.gb(context).takeIf { it > 0 }?.let { "%.0f".format(java.util.Locale.US, it) } ?: ""); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
         val noteE = Ui.input(this, L.s("Note: operator, price…"), multi = false).apply { setText(DataPlan.note(context)) }
         gr.addView(gbE, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6))); gr.addView(noteE, Ui.lp(0, weight = 2f))
         b.addView(gr, Ui.lp(top = Ui.dp(this, 8)))
+        // warnings % (2c) and reserve (5c)
+        val wr = Ui.row(this)
+        val w1E = Ui.input(this, L.s("1st warning %"), multi = false).apply { setText("${DataPlan.warn1(context)}"); inputType = InputType.TYPE_CLASS_NUMBER }
+        val w2E = Ui.input(this, L.s("2nd warning %"), multi = false).apply { setText("${DataPlan.warn2(context)}"); inputType = InputType.TYPE_CLASS_NUMBER }
+        wr.addView(w1E, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6))); wr.addView(w2E, Ui.lp(0, weight = 1f))
+        b.addView(Ui.text(this, L.s("Warnings (% of the plan used)"), 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 8), 0, Ui.dp(context, 2)) }); b.addView(wr)
+        val resE = Ui.input(this, L.s("Data reserve kept for Nova & LibreLink (MB)"), multi = false).apply { setText("${DataPlan.reserveMb(context)}"); inputType = InputType.TYPE_CLASS_NUMBER }
+        if (st.isPatient) {
+            b.addView(Ui.text(this, L.s("Data reserve kept for Nova & LibreLink (MB)"), 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 8), 0, Ui.dp(context, 2)) }); b.addView(resE)
+            b.addView(Ui.text(this, "On mobile data, when only this reserve is left, apps that use data and aren't marked \"never paused\" are paused until the plan renews. On Wi-Fi every app works normally.", 11.5f, Ui.MUTED))
+        }
         b.addView(Ui.button(this, L.s("💾 Save data plan")) {
             val d = daysE.text.toString().toIntOrNull() ?: 30
             if (mode == "days" && d !in 1..400) { Ui.toast(this, "Days: 1–400"); return@button }
             if (mode == "end" && endTs <= startTs) { Ui.toast(this, "The end must be after the renewal date"); return@button }
-            DataPlan.set(this, startTs, mode, d, endTs, gbE.text.toString(), noteE.text.toString()); Ui.toast(this, "Saved"); renderPlan()
+            if (mode == "daily" && (gbE.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0) <= 0) { Ui.toast(this, L.s("Enter the data per day (GB)")); return@button }
+            DataPlan.set(this, if (mode == "daily") (if (DataPlan.on(this)) DataPlan.start(this) else System.currentTimeMillis()) else startTs, mode, d, endTs, gbE.text.toString(), noteE.text.toString())
+            DataPlan.setExtra(this, renewMin, w1E.text.toString().toIntOrNull() ?: 80, w2E.text.toString().toIntOrNull() ?: 95, resE.text.toString().toIntOrNull() ?: 150)
+            Ui.toast(this, "Saved"); renderPlan()
         }, Ui.lp(top = Ui.dp(this, 8)))
+        showMode()
 
         // usage access
         if (!DataPlan.usageAllowed(this)) {
             b.addView(Ui.text(this, if (st.isPatient) "To count the data used, allow usage access once by ADB: adb shell appops set com.nova.glucose GET_USAGE_STATS allow"
-                else "To count the data used, allow usage access for Nova Glucose.", 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 10), 0, 0) })
+                else "To count the data used, allow usage access for Nova Glucose.", 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 10), 0, 0); setTextIsSelectable(true) })
             b.addView(Ui.button(this, L.s("Allow usage access")) {
                 try { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { Ui.toast(this, "Not available on this phone") }
             }, Ui.lp(top = Ui.dp(this, 4)))
         }
-        b.addView(Ui.text(this, "Reminders: 3 days, 1 day and on the end day; with a GB limit, also at 80% and 95% used. Sound: Alert sounds → 📶.", 11.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 8), 0, 0) })
+        b.addView(Ui.text(this, "Reminders: monthly / days / end-date plans 3 days, 1 day and on the end day; with a GB limit, at your warning % and when used up. Sound: Alert sounds → 📶.", 11.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 8), 0, 0) })
+    }
+
+    /** "Renewed ✓…" — only after this popup is confirmed. */
+    private fun confirmRenewDialog() {
+        val (ns, ne) = DataPlan.preview(this)
+        Tr.Builder(this).setTitle("📊 " + L.s("Mark the plan as renewed?"))
+            .setMessage(L.s("Only if you have really renewed it.") + "\n\n" + L.s("New period: {0} → {1}").replace("{0}", DataPlan.fmtDay(ns)).replace("{1}", DataPlan.fmtDay(ne)) + "\n" + L.s("The usage counter restarts from 0."))
+            .setNegativeButton(L.s("Cancel"), null)
+            .setPositiveButton(L.s("Yes, renewed")) { _, _ -> DataPlan.renewed(this); renderPlan(); Ui.toast(this, "Saved") }.show()
+    }
+
+    /** 🩹 New sensor — only after this popup is confirmed. */
+    private fun confirmSensorDialog(start: Long? = null, then: () -> Unit = { Sensor.confirm(this) }) {
+        val i = Sensor.current(this)
+        val s0 = start ?: i?.start ?: return
+        val days = Sensor.days(this)
+        Tr.Builder(this).setTitle("🩹 " + L.s("Confirm new sensor?"))
+            .setMessage(L.s("Started: {0}").replace("{0}", Sensor.fmt(s0)) + "\n" + L.s("Ends: {0} ({1} days)").replace("{0}", Sensor.fmt(s0 + days * 24 * 3600_000L)).replace("{1}", "$days") +
+                "\n\n" + L.s("Reminders will count from this start."))
+            .setNegativeButton(L.s("Cancel"), null)
+            .setPositiveButton(L.s("Yes, new sensor")) { _, _ -> then(); renderSensor() }.show()
     }
 
     /** 🔌 Test connector: Claude tests Nova on this phone through your private GitHub repository (test tools only). */

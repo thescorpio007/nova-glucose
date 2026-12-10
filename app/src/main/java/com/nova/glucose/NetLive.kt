@@ -90,6 +90,15 @@ object NetLive {
     fun medianMs(key: String): Long? = samples(key).filter { it.ok }.map { it.ms }.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
     private fun resetWifi() { hist.remove("w"); slowSpeeds = 0; wifiMbs = null; lastSpeed = 0L }
 
+    /** The Wi-Fi the phone really uses: the active one first; a second background Wi-Fi link that apps may not use (EPERM) is skipped. */
+    private val blocked = HashMap<String, Long>()
+    private fun wifiNet(c: Context): Pair<Network, NetworkCapabilities>? {
+        val all = nets(c, NetworkCapabilities.TRANSPORT_WIFI)
+        val act = try { cm(c).activeNetwork } catch (_: Exception) { null }
+        val now = System.currentTimeMillis()
+        return all.sortedBy { if (it.first == act) 0 else 1 }.firstOrNull { (blocked[it.first.toString()] ?: 0L) < now } ?: all.firstOrNull { it.first == act } ?: all.firstOrNull()
+    }
+
     /** One test through this network: an empty Google "204" page; records success and response time. */
     private fun probe(key: String, n: Network): Boolean {
         val now = System.currentTimeMillis()
@@ -99,7 +108,14 @@ object NetLive {
             val u = n.openConnection(URL("https://www.google.com/generate_204")) as HttpURLConnection
             u.connectTimeout = 5000; u.readTimeout = 5000; u.useCaches = false; u.instanceFollowRedirects = false
             val code = u.responseCode; u.disconnect(); code == 204
-        } catch (_: Exception) { false }
+        } catch (e: Exception) {
+            if ((e.message ?: "").contains("EPERM")) {         // this Wi-Fi link isn't usable by apps: skip it for 10 min, don't count a lost test
+                blocked[n.toString()] = now + 10 * 60_000L; probes.remove(key)
+                ErrorLog.e("Network", "Wi-Fi link $n not usable by apps (second Wi-Fi link) → skipped")
+                return true
+            }
+            false
+        }
         probes[key] = now to ok
         add(key, Sample(now, ok, System.currentTimeMillis() - t0))
         return ok
@@ -197,7 +213,7 @@ object NetLive {
     private fun tick(c: Context) {
         val st = Store(c)
         val on = on(c)
-        val wifi = nets(c, NetworkCapabilities.TRANSPORT_WIFI).firstOrNull()
+        val wifi = wifiNet(c)
         val cell = nets(c, NetworkCapabilities.TRANSPORT_CELLULAR).firstOrNull()
         val patient = st.isPatient && on
         val now = System.currentTimeMillis()
