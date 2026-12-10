@@ -127,6 +127,7 @@ object NetLive {
     private fun wifiBad(now: Long): String {
         if (wifiOk == false && wifiBadSince > 0 && now - wifiBadSince >= BAD_AFTER) return L.s("no internet")
         val s = samples("w")
+        if (!measurable("w")) return ""            // safety rule: never call a Wi-Fi bad because Nova can't measure it (Android confirms internet)
         val lastMin = s.filter { now - it.ts <= 65_000L }
         if (lastMin.size >= 3 && lastMin.all { !it.ok || it.ms > SLOW_MS }) {
             val m = lastMin.filter { it.ok }.map { it.ms }.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
@@ -145,11 +146,50 @@ object NetLive {
         return cm <= SLOW_MS * 2
     }
 
+    /** Nova's tests can measure this network (at least one test got through recently). */
+    fun measurable(key: String): Boolean { val s = samples(key); return s.size < 6 || s.any { it.ok } }
+
     fun qualityLine(key: String): String {
         val s = samples(key); if (s.isEmpty()) return "—"
+        if (!measurable(key)) return L.s("quality can't be measured on this network (Android confirms internet ✓)")
         val m = medianMs(key)
         return L.s("response {0}").replace("{0}", if (m == null) "—" else "$m ms") + " · " + L.s("lost {0}/{1}").replace("{0}", "${lost(key)}").replace("{1}", "${s.size}") +
             (if (key == "w") wifiMbs?.let { " · " + "%.1f MB/s".format(java.util.Locale.US, it) } ?: "" else "")
+    }
+
+    /** 🔬 Connector tool: tests the Wi-Fi (and data) several ways and shows the exact error of each. */
+    fun diagnose(c: Context): String {
+        val sb = StringBuilder()
+        fun t(name: String, f: () -> String) {
+            val t0 = System.currentTimeMillis()
+            val r = try { "✓ " + f() } catch (e: Throwable) { "✗ ${e.javaClass.simpleName}: ${e.message?.take(160)}" }
+            sb.append("  $name (${System.currentTimeMillis() - t0} ms): $r\n")
+        }
+        fun http(n: Network?, url: String): String {
+            val u = (if (n != null) n.openConnection(URL(url)) else URL(url).openConnection()) as HttpURLConnection
+            u.connectTimeout = 6000; u.readTimeout = 6000; u.useCaches = false; u.instanceFollowRedirects = false
+            val code = u.responseCode; u.disconnect(); return "HTTP $code"
+        }
+        val cmm = cm(c)
+        sb.append("active network: ${cmm.activeNetwork} · bound: ${cmm.boundNetworkForProcess} · restrict background: ${try { cmm.restrictBackgroundStatus } catch (_: Exception) { "?" }}\n")
+        for ((label, tr) in listOf("Wi-Fi" to NetworkCapabilities.TRANSPORT_WIFI, "Mobile data" to NetworkCapabilities.TRANSPORT_CELLULAR)) {
+            val nn = nets(c, tr).firstOrNull()
+            if (nn == null) { sb.append("$label: not connected\n"); continue }
+            val (n, cap) = nn
+            val lp = try { cmm.getLinkProperties(n) } catch (_: Exception) { null }
+            sb.append("$label $n · validated ${cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)} · captive ${cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)}" +
+                " · not-metered ${cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)} · down ${cap.linkDownstreamBandwidthKbps} kbps" +
+                (if (Build.VERSION.SDK_INT >= 28 && lp != null) " · private DNS ${lp.isPrivateDnsActive} ${lp.privateDnsServerName ?: ""}" else "") +
+                " · DNS ${lp?.dnsServers?.joinToString(",") { it.hostAddress ?: "" }}\n")
+            t("DNS www.google.com") { n.getAllByName("www.google.com").joinToString(",") { it.hostAddress ?: "" } }
+            t("https google 204") { http(n, "https://www.google.com/generate_204") }
+            t("http gstatic 204") { http(n, "http://connectivitycheck.gstatic.com/generate_204") }
+            t("https cloudflare") { http(n, "https://speed.cloudflare.com/__down?bytes=1000") }
+            t("socket 8.8.8.8:443") { n.socketFactory.createSocket().use { s -> s.connect(java.net.InetSocketAddress("8.8.8.8", 443), 5000); "connected" } }
+        }
+        t("default route https google 204") { http(null, "https://www.google.com/generate_204") }
+        sb.append("quality now: Wi-Fi ${qualityLine("w")} · data ${qualityLine("c")} · bad: ${why.ifBlank { "no" }}")
+        return sb.toString()
     }
 
     private var goodSince = 0L
@@ -164,7 +204,8 @@ object NetLive {
         if (patient) { system(c); keepCell(c, true) }
         if (wifi == null) resetWifi()
         // Wi-Fi and data: Android's own validation + our own tests (response time, lost tests, speed) — every phone (4a)
-        wifiOk = wifi?.let { (n, cap) -> val p = on && probe("w", n); cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) && (!on || p) }
+        // Android's own check decides "internet yes/no"; Nova's tests only judge quality, and only when they can measure this Wi-Fi
+        wifiOk = wifi?.let { (n, cap) -> if (on) probe("w", n); cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) }
         cellOk = cell?.let { (n, cap) -> val p = on && probe("c", n); cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) || p }
         if (on && wifi != null && wifiOk == true) speed(wifi.first)
         if (wifi != null && wifiOk == false) { if (wifiBadSince == 0L) wifiBadSince = now } else wifiBadSince = 0L
@@ -189,6 +230,7 @@ object NetLive {
         if (wifi != null && !bad && wifiOk == true) { if (goodSince == 0L) goodSince = now } else goodSince = 0L
         val badSsid = st.raw.getString("nl_bad_ssid", "").orEmpty()
         if (badSsid.isNotBlank() && goodSince > 0 && now - goodSince >= 2 * 60_000L) {
+            st.raw.getInt("nl_bad_id", -1).takeIf { it >= 0 }?.let { id -> try { @Suppress("DEPRECATION") (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).enableNetwork(id, false) } catch (_: Exception) { } }
             st.raw.edit().putString("nl_bad_ssid", "").putInt("nl_bad_id", -1).putLong("nl_retest", 0L).apply()
             ErrorLog.e("Network", "Wi-Fi '$badSsid' works well again → back on Wi-Fi")
             event(c, "wifi", badSsid)

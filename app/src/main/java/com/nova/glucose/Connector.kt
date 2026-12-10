@@ -307,6 +307,7 @@ object Connector {
         "action.update_check" to "check for an app update now (this phone)",
         "network" to "her phone: Wi-Fi / data tests, Android switch, 🔀 switch log",
         "health" to "her phone: the 📱 status sent to the parents (internet, Bluetooth, LibreLink, battery)",
+        "wifitest" to "tests Wi-Fi and data several ways (DNS, https, http, socket) with the exact error of each",
         "librelink" to "her phone: LibreLink state, relayed alarms, screen readings, last LibreLink messages"
     )
 
@@ -358,6 +359,7 @@ object Connector {
                 NetLive.log(c).joinToString("\n") { t(it.optLong("ts")) + " · " + NetLive.text(it) }.ifBlank { "none" } +
                 "\n" + File(c.filesDir, "errlog.txt").let { f -> if (f.exists()) f.readLines().filter { "| Network" in it || "| Libre " in it || "| Sync" in it }.takeLast(60).joinToString("\n") else "" }
             "health" -> PhoneHealth.snapshot(c).toString(2)
+            "wifitest" -> NetLive.diagnose(c)
             "librelink" -> "LibreLink: ${PhoneHealth.libre(c)} · ${PhoneHealth.libre(c)?.let { AppGuard.state(c, it) }} · relay on ${st.libreRelay} · alarm listener ${LibreLocal.listenerOn(c)} · screen reading ${LibreLocal.screenOn(c)}" +
                 "\nlast LibreLink alarm: ${st.raw.getString("ll_last_kind", "")} ${t(st.raw.getLong("ll_last_ts", 0L))} · last screen reading ${st.raw.getInt("ll_scr_mg", 0)} at ${t(st.raw.getLong("ll_scr_ts", 0L))}\n" +
                 File(c.filesDir, "errlog.txt").let { f -> if (f.exists()) f.readLines().filter { "| Relay" in it || "| Sensor" in it || "| Libre" in it }.takeLast(60).joinToString("\n") else "" }
