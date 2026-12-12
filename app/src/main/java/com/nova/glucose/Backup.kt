@@ -46,6 +46,7 @@ object Backup {
             .put("settings", settings)
             .put("data", gzip(data.toString()))
             .put("sounds", soundsJson(c))
+            .put("notiflog", try { gzip(java.io.File(c.filesDir, "notif_log.json").takeIf { it.exists() }?.readText() ?: "[]") } catch (_: Exception) { "" })
         if (password.isNotBlank()) root.put("secrets", encrypt(secrets.toString(), password))
         return root.toString()
     }
@@ -268,6 +269,7 @@ object Backup {
         e.putBoolean("drive_on", false)
         e.commit()
         val nSnd = restoreSounds(c, root.optJSONObject("sounds"))
+        try { root.optString("notiflog").takeIf { it.isNotBlank() }?.let { java.io.File(c.filesDir, "notif_log.json").writeText(gunzip(it)) } } catch (_: Exception) { }
         e.commit()
         var note = "no passwords or API keys in the file"
         root.optJSONObject("secrets")?.let { enc ->

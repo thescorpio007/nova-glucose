@@ -25,7 +25,7 @@ object CarbsMissing {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "carbs")) else @Suppress("DEPRECATION") Notification.Builder(c)
             val t = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(m.ts))
-            nm.notify(NOTE, b.setSmallIcon(c.applicationInfo.icon)
+            nm.notifyLog(NOTE, b.setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle("🍞 " + L.s("Carbs missing for this meal"))
                 .setContentText(L.s("Meal at {0} — add the carbs in the logbook.").replace("{0}", t))
                 .setAutoCancel(true).setContentIntent(open).build())

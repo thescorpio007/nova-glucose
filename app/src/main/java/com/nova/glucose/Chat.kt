@@ -131,7 +131,7 @@ object Chat {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = b.setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("💬 ${m.name}").setContentText(m.text)
             .setStyle(Notification.BigTextStyle().bigText(m.text)).setAutoCancel(true).setContentIntent(open).build()
-        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTE, n)
+        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notifyLog(NOTE, n)
         Sounds.playMessage(c)
     }
 

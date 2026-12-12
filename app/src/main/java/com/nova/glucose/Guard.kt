@@ -80,7 +80,7 @@ object Guard {
         val open = PendingIntent.getActivity(c, 7802, Intent(c, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         val n = b.setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(open).build()
-        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID_NOTE, n)
+        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notifyLog(ID_NOTE, n)
         Sounds.after(c, "guard")
     }
 }

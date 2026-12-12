@@ -504,7 +504,7 @@ object NetLive {
         if (System.currentTimeMillis() - ts < 30 * 60_000L && st.onFor("net")) try {
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "net")) else @Suppress("DEPRECATION") Notification.Builder(c)
             val open = PendingIntent.getActivity(c, NOTE, Intent(c, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            c.getSystemService(NotificationManager::class.java)?.notify(NOTE, b.setSmallIcon(c.applicationInfo.icon)
+            c.getSystemService(NotificationManager::class.java)?.notifyLog(NOTE, b.setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle("📶 " + L.s("Her phone") + ": " + text(it)).setAutoCancel(true).setContentIntent(open).build())
             Sounds.after(c, "net")
         } catch (_: Exception) { }

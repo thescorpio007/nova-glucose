@@ -58,7 +58,7 @@ object Meeting {
         strong(c, 2)
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, Sounds.channel(c, "other")) else @Suppress("DEPRECATION") android.app.Notification.Builder(c)
-        nm.notify(7961, b.setSmallIcon(android.R.drawable.ic_lock_silent_mode_off).setContentTitle(L.s("📳 Meeting mode ended"))
+        nm.notifyLog(7961, b.setSmallIcon(android.R.drawable.ic_lock_silent_mode_off).setContentTitle(L.s("📳 Meeting mode ended"))
             .setContentText(L.s("Nova Glucose sounds are back on this phone.")).setAutoCancel(true).build())
     }
 }

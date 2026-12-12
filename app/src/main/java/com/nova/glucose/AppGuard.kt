@@ -132,7 +132,7 @@ object AppGuard {
         val open = PendingIntent.getActivity(c, 7982, Intent(c, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         val n = b.setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(open).build()
-        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTE + (name.hashCode() and 0xff), n)
+        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notifyLog(NOTE + (name.hashCode() and 0xff), n)
         Sounds.after(c, "apps")
     }
 }

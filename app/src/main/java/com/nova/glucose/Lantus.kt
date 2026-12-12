@@ -79,7 +79,7 @@ object Lantus {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, ch) else @Suppress("DEPRECATION") Notification.Builder(c)
         val n = b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title).setContentText(text)
             .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(pi).setFullScreenIntent(pi, true).setAutoCancel(true).build()
-        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTE, n)
+        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notifyLog(NOTE, n)
         if (Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(c)) try { c.startActivity(i) } catch (_: Exception) { }
         Sounds.after(c, "lantus")
     }

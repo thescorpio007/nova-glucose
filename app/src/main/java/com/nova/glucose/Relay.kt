@@ -83,7 +83,7 @@ object Relay {
         val kind = r.optString("kind")
         if (!AlarmPlayer.playing || AlarmPlayer.kind != kind) { st.raw.edit().remove("relay_ringing").apply(); return }
         if (recovered(st, kind, r.optLong("ts"))) {
-            AlarmPlayer.dismiss(c); st.raw.edit().remove("relay_ringing").apply()
+            AlarmPlayer.dismiss(c, "Stopped automatically (her readings recovered)"); st.raw.edit().remove("relay_ringing").apply()
             ErrorLog.e("Alert", "patient's $kind alarm stopped here: newer reading ${st.lastMg} mg/dL")
         }
     }
@@ -93,7 +93,7 @@ object Relay {
             val nm = c.getSystemService(NotificationManager::class.java) ?: return
             val b = if (android.os.Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, Sounds.channel(c, kind)) else @Suppress("DEPRECATION") android.app.Notification.Builder(c)
             val open = android.app.PendingIntent.getActivity(c, 7996, android.content.Intent(c, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK), android.app.PendingIntent.FLAG_IMMUTABLE)
-            nm.notify(7996 + kind.hashCode() % 50, b.setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle("📡 " + title + " · " + L.s("patient's phone"))
+            nm.notifyLog(7996 + kind.hashCode() % 50, b.setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle("📡 " + title + " · " + L.s("patient's phone"))
                 .setContentText(body).setContentIntent(open).setAutoCancel(true).build())
             Sounds.after(c, kind)
             ErrorLog.e("Alert", "patient's LibreLink $kind shown here · " + mode(c))

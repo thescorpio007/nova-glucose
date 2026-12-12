@@ -144,6 +144,9 @@ class SettingsActivity : BaseActivity() {
     private lateinit var guardBox: LinearLayout
     private lateinit var netBox: LinearLayout
     private lateinit var appsBox: LinearLayout
+    private var bellBtn: TextView? = null
+    /** 🔔 with the number of notifications not seen yet. */
+    private fun renderBell() { val n = try { NotifLog.unseen(this) } catch (_: Exception) { 0 }; bellBtn?.text = if (n > 0) "🔔 $n" else "🔔"; bellBtn?.setTextColor(if (n > 0) Ui.WARN else Ui.TEXT) }
     private var tcBox: LinearLayout? = null
     private lateinit var sensorBox: LinearLayout
     private lateinit var planBox: LinearLayout
@@ -214,6 +217,9 @@ class SettingsActivity : BaseActivity() {
         val sv = ScrollView(this).apply { addView(root); setBackgroundColor(Ui.BG) }
         val head = Ui.row(this)
         head.addView(Ui.title(this, "Settings"), Ui.lp(0, weight = 1f))
+        bellBtn = Ui.smallButton(this, "🔔") { NotifLog.show(this) { renderBell() } }.apply { tag = "free" }
+        head.addView(bellBtn, Ui.lp(-2, Ui.dp(this, 36), end = Ui.dp(this, 8)))
+        renderBell()
         lockBtn = Ui.smallButton(this, "") { toggleLock() }.apply { tag = "free" }
         head.addView(lockBtn, Ui.lp(-2, Ui.dp(this, 36), end = Ui.dp(this, 8)))
         head.addView(Ui.smallButton(this, "Done") { save(true); finish() }.apply { tag = "free" })

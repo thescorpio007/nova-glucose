@@ -55,7 +55,7 @@ object Sensor {
         st.raw.edit().putString("sensor_rt_info", sig).putLong("sensor_rt_info_ts", now).apply()
         if (!st.onFor("sensor")) return
         try {
-            c.getSystemService(NotificationManager::class.java)?.notify(NOTE + 3, builder(c).setSmallIcon(c.applicationInfo.icon)
+            c.getSystemService(NotificationManager::class.java)?.notifyLog(NOTE + 3, builder(c).setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle("🩹 " + title.ifBlank { L.s("Sensor") }).setContentText(text).setAutoCancel(true).setContentIntent(openSettings(c, NOTE + 3)).build())
             Sounds.after(c, "sensor")
         } catch (_: Exception) { }
@@ -147,7 +147,7 @@ object Sensor {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val end = start + days(c) * DAY
             val text = L.s("Started {0} · ends {1}. Confirm, or correct the time.").replace("{0}", fmt(start)).replace("{1}", fmt(end))
-            nm.notify(NOTE_NEW, builder(c).setSmallIcon(c.applicationInfo.icon).setContentTitle("🩹 " + L.s("New sensor detected"))
+            nm.notifyLog(NOTE_NEW, builder(c).setSmallIcon(c.applicationInfo.icon).setContentTitle("🩹 " + L.s("New sensor detected"))
                 .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(openSettings(c, NOTE_NEW + 1))
                 .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Confirm ✓"), ok).build())
                 .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Correct"), openSettings(c, NOTE_NEW + 2)).build()).build())
@@ -202,7 +202,7 @@ object Sensor {
         }
         val text = (i.model.ifBlank { L.s("Sensor") }) + " · " + L.s("ends {0}").replace("{0}", fmt(i.end)) + " · " + L.s("prepare a new sensor")
         try {
-            c.getSystemService(NotificationManager::class.java)?.notify(NOTE, builder(c).setSmallIcon(c.applicationInfo.icon)
+            c.getSystemService(NotificationManager::class.java)?.notifyLog(NOTE, builder(c).setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle(title).setContentText(text).setAutoCancel(true).setContentIntent(openSettings(c, NOTE)).build())
             Sounds.after(c, "sensor")
             ErrorLog.e("Alert", "sensor reminder: ${last.first}")

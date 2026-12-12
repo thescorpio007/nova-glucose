@@ -156,7 +156,8 @@ object AlarmPlayer {
         }
     }
 
-    fun dismiss(c: Context) {
+    fun dismiss(c: Context, how: String = "Stopped on this phone") {
+        if (kind.isNotBlank()) try { NotifLog.outcome(c.applicationContext, L.s(how)) } catch (_: Exception) { }
         try { Store(c).raw.edit().putLong("alarm_dismissed", System.currentTimeMillis()).apply() } catch (_: Exception) { }
         stopSound(c.applicationContext)
         (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(ID_URGENT)
@@ -180,7 +181,7 @@ object AlarmPlayer {
             .addAction(Notification.Action.Builder(null, "Snooze 15 min", pi(c, AlarmReceiver.SNOOZE, 33)).build())
             .apply { if (Build.VERSION.SDK_INT < 26) { @Suppress("DEPRECATION") setPriority(Notification.PRIORITY_MAX) } }
             .build()
-        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID_URGENT, n)
+        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notifyLog(ID_URGENT, n)
     }
 }
 
@@ -198,7 +199,7 @@ class AlarmReceiver : BroadcastReceiver() {
             SNOOZE -> {
                 val k = AlarmPlayer.kind
                 if (k.isNotBlank()) Store(c).snooze(k, System.currentTimeMillis() + 15 * 60_000L)
-                AlarmPlayer.dismiss(c)
+                AlarmPlayer.dismiss(c, "Snoozed 15 min on this phone")
             }
             EAT -> EatTimer.fire(c)
         }
@@ -279,7 +280,7 @@ object EatTimer {
         val mg = if (System.currentTimeMillis() - st.lastTs < 15 * 60_000) " · glucose ${st.lastMg} ${Libre.trendArrow(st.lastTrend)}" else ""
         if (!Store(c).onFor("eat")) return
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "eat")) else @Suppress("DEPRECATION") Notification.Builder(c)
-        nm.notify(ID_EAT, b.setSmallIcon(android.R.drawable.ic_popup_reminder)
+        nm.notifyLog(ID_EAT, b.setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(L.s("🍽 Time to eat$mg"))
             .setContentText(L.s("The wait after rapid insulin is over — start eating now."))
             .setAutoCancel(true).setContentIntent(open).setCategory(Notification.CATEGORY_REMINDER).setLocalOnly(!st.watchEat)

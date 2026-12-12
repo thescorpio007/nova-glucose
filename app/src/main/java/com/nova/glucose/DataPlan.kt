@@ -247,7 +247,7 @@ object DataPlan {
             val open = PendingIntent.getActivity(c, NOTE, Intent(c, SettingsActivity::class.java).putExtra("section", "plan").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val text = body ?: note(c).ifBlank { L.s("Renew it, then tap Renewed ✓ in Settings.") }
-            c.getSystemService(NotificationManager::class.java)?.notify(NOTE, b.setSmallIcon(c.applicationInfo.icon).setContentTitle("📶 $title")
+            c.getSystemService(NotificationManager::class.java)?.notifyLog(NOTE, b.setSmallIcon(c.applicationInfo.icon).setContentTitle("📶 $title")
                 .setContentText(text).setAutoCancel(true).setContentIntent(open).build())
             Sounds.after(c, "plan")
             ErrorLog.e("Alert", "data plan: $title")

@@ -87,7 +87,7 @@ Warm and encouraging, honest about problems. "•" bullets under headings.
             val i = Intent(c, AiReviewActivity::class.java).putExtra("coach", true).putExtra("conv", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val pi = PendingIntent.getActivity(c, NOTE, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "weekly")) else @Suppress("DEPRECATION") Notification.Builder(c)
-            nm.notify(NOTE, b.setSmallIcon(c.applicationInfo.icon).setContentTitle("📈 " + L.s("Weekly progress summary"))
+            nm.notifyLog(NOTE, b.setSmallIcon(c.applicationInfo.icon).setContentTitle("📈 " + L.s("Weekly progress summary"))
                 .setContentText(line.ifBlank { L.s("Tap to read it and talk with Nova AI.") }).setStyle(Notification.BigTextStyle().bigText(line))
                 .setContentIntent(pi).setAutoCancel(true).build())
             Sounds.after(c, "weekly")

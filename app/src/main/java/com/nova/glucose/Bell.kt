@@ -112,7 +112,7 @@ object Bell {
         val n = b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title(e))
             .setContentText(L.s("Rang at {0} · tap to answer").replace("{0}", rang))
             .setCategory(Notification.CATEGORY_CALL).setContentIntent(pi).setFullScreenIntent(pi, true).setOngoing(true).build()
-        try { c.getSystemService(NotificationManager::class.java).notify(NOTE, n) } catch (_: Exception) { }
+        try { c.getSystemService(NotificationManager::class.java).notifyLog(NOTE, n) } catch (_: Exception) { }
         if (Build.VERSION.SDK_INT < 29 || android.provider.Settings.canDrawOverlays(c)) try { c.startActivity(i) } catch (_: Exception) { }
         when {
             Meeting.on(st) -> Meeting.strong(c, 10)                                       // 📳 meeting mode: vibration only
@@ -133,7 +133,7 @@ object Bell {
 
     fun stop(c: Context) {
         try { c.getSystemService(NotificationManager::class.java).cancel(NOTE) } catch (_: Exception) { }
-        if (AlarmPlayer.kind == "bell") AlarmPlayer.dismiss(c)
+        if (AlarmPlayer.kind == "bell") AlarmPlayer.dismiss(c, "Answered")
     }
 
     private fun answered(c: Context, e: JSONObject) {
@@ -141,7 +141,7 @@ object Bell {
             val hm = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "msg")) else @Suppress("DEPRECATION") Notification.Builder(c)
             val t = L.s("{0} answered: {1}").replace("{0}", e.optString("ansBy").ifBlank { e.optString("toName") }).replace("{1}", answerText(e.optString("ans")))
-            c.getSystemService(NotificationManager::class.java).notify(NOTE + 1, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(t)
+            c.getSystemService(NotificationManager::class.java).notifyLog(NOTE + 1, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(t)
                 .setContentText(L.s("Your bell {0} · seen {1}").replace("{0}", hm.format(java.util.Date(e.optLong("u")))).replace("{1}", hm.format(java.util.Date(e.optLong("ansTs")))))
                 .setAutoCancel(true).build())
             Sounds.after(c, "msg")

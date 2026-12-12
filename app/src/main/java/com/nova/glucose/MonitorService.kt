@@ -182,7 +182,7 @@ class MonitorService : Service() {
             shown != null -> "${st.patientName.ifBlank { "Glucose" }} · $ago"
             else -> "Waiting for a reading…"
         }
-        nm.notify(ID_STATUS, statusNote(L.s(text), title))
+        nm.notifyLog(ID_STATUS, statusNote(L.s(text), title))
         watchGlucose(r, nm)
         if (st.alertsOn) checkAlerts(shown, nm)
     }
@@ -196,7 +196,7 @@ class MonitorService : Service() {
             if (Build.VERSION.SDK_INT >= 26) try { nm.deleteNotificationChannel("ai_tips") } catch (_: Exception) { }
             Sounds.after(app, "tip")
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(app, Sounds.channel(app, "tip")) else @Suppress("DEPRECATION") Notification.Builder(app)
-            nm.notify(ID_TIP, b.setSmallIcon(android.R.drawable.ic_menu_info_details)
+            nm.notifyLog(ID_TIP, b.setSmallIcon(android.R.drawable.ic_menu_info_details)
                 .setContentTitle(L.s("✦ AI tip · ${r.mg} ${Libre.trendArrow(r.trend)} mg/dL"))
                 .setContentText(tip).setStyle(Notification.BigTextStyle().bigText(tip + L.s("\nAI tip — food only, not medical advice.")))
                 .setAutoCancel(true).setContentIntent(openApp()).setLocalOnly(!st.watchAlerts).build())
@@ -236,14 +236,14 @@ class MonitorService : Service() {
                 st.raw.edit().putLong("warm_quiet_log", Sensor.current(this)?.start ?: 0L).apply()
                 ErrorLog.e("Alert", "no-signal alarm paused: new sensor warming up until ${Sensor.fmt(Sensor.warmUntil(this))}")
             }
-            nm.cancel(ID_ALERT); if (AlarmPlayer.kind == "stale") AlarmPlayer.dismiss(this)
+            nm.cancel(ID_ALERT); if (AlarmPlayer.kind == "stale") AlarmPlayer.dismiss(this, "Stopped automatically (new sensor warming up)")
             return
         }
         val kind = if (noSignal) { if (st.staleAlert || st.urgNoSignal) "stale" else null } else when (lv) {
             Level.URGENT_LOW -> "urgent_low"; Level.LOW -> "low"; Level.HIGH -> "high"; Level.VERY_HIGH -> "very_high"
             else -> null
         }
-        if (kind == null) { nm.cancel(ID_ALERT); if (AlarmPlayer.kind != "test") AlarmPlayer.dismiss(this); return }
+        if (kind == null) { nm.cancel(ID_ALERT); if (AlarmPlayer.kind != "test") AlarmPlayer.dismiss(this, "Stopped automatically (reading back in range / arrived)"); return }
         val urgent = st.urgentFor(kind)
         if (urgent && now < st.snoozedUntil(kind)) { if (now - st.lastAlert(kind) > 10 * 60_000L) { st.setLastAlert(kind, now); ErrorLog.e("Alert", "$kind ${r?.mg} mg/dL · snoozed on this phone") }; return }
         val repeat = if (kind == "stale") (if (st.isPatient) st.staleRepeat.coerceIn(1, 60) else 30) else if (urgent) st.urgentRepeat.coerceIn(1, 60) else if (kind == "urgent_low") 5 else st.repeatMin
@@ -284,7 +284,7 @@ class MonitorService : Service() {
             .setCategory(if (low) Notification.CATEGORY_ALARM else Notification.CATEGORY_STATUS)
             .setLocalOnly(!(if (kind == "stale") st.watchStale else st.watchAlerts))
             .build()
-        nm.notify(ID_ALERT, n)
+        nm.notifyLog(ID_ALERT, n)
         Sounds.after(this, kind)
         Vault.logAlert(this, title, body)
     }

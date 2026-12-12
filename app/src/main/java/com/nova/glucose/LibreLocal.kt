@@ -124,7 +124,7 @@ object LibreLocal {
         try {
             val nm = c.getSystemService(NotificationManager::class.java) ?: return
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "other")) else @Suppress("DEPRECATION") Notification.Builder(c)
-            nm.notify(NOTE, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(title).setContentText(text)
+            nm.notifyLog(NOTE, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(title).setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).build())
         } catch (_: Exception) { }
     }

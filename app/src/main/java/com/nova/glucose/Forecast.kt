@@ -133,7 +133,7 @@ object Forecast {
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "forecast")) else @Suppress("DEPRECATION") Notification.Builder(c)
             val open = PendingIntent.getActivity(c, NOTE, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
             val text = line(r) + "\n" + L.s("Estimate by Nova — check the reading and follow her care plan.")
-            nm.notify(NOTE, b.setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle(w).setContentText(line(r))
+            nm.notifyLog(NOTE, b.setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle(w).setContentText(line(r))
                 .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build())
             Sounds.after(c, "forecast")
         } catch (_: Exception) { }

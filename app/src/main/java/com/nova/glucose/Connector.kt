@@ -209,7 +209,7 @@ object Connector {
                 .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Allow"), act("allow", 1)).build())
                 .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Deny"), act("deny", 2)).build())
             if (waiting > 1) b.addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Allow all ({0})").replace("{0}", "$waiting"), act("all", 3)).build())
-            nm.notify(tag(id), NOTE, b.build())
+            nm.notifyLog(tag(id), NOTE, b.build())
         } catch (_: Exception) { }
     }
     fun cancelAsk(c: Context, id: String) { try { c.getSystemService(NotificationManager::class.java)?.cancel(tag(id), NOTE) } catch (_: Exception) { } }

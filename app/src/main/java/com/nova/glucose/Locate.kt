@@ -187,7 +187,7 @@ object Locate {
                 else Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val kind = if (auto) "bell" else "msg"
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, kind)) else @Suppress("DEPRECATION") Notification.Builder(c)
-            c.getSystemService(NotificationManager::class.java).notify(NOTE, b.setSmallIcon(android.R.drawable.ic_dialog_map).setContentTitle(title).setContentText(text)
+            c.getSystemService(NotificationManager::class.java).notifyLog(NOTE, b.setSmallIcon(android.R.drawable.ic_dialog_map).setContentTitle(title).setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build())
             Sounds.after(c, kind)
         } catch (_: Exception) { }

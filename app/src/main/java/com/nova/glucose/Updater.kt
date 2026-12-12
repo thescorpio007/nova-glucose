@@ -138,7 +138,7 @@ object Updater {
             val i = Intent(c, UpdateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val pi = PendingIntent.getActivity(c, NOTE_ID + 2, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "update")) else @Suppress("DEPRECATION") Notification.Builder(c)
-            nm.notify(NOTE_ID + 2, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(L.s("📲 Update from your family"))
+            nm.notifyLog(NOTE_ID + 2, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(L.s("📲 Update from your family"))
                 .setContentText(L.s("{0} asked to install {1} build {2}.").replace("{0}", by).replace("{1}", APP).replace("{2}", "%02d".format(build)))
                 .setContentIntent(pi).setFullScreenIntent(pi, true).setAutoCancel(true).build())
             if (Build.VERSION.SDK_INT < 29 || android.provider.Settings.canDrawOverlays(c)) c.startActivity(i)
@@ -151,7 +151,7 @@ object Updater {
         try {
             val nm = c.getSystemService(NotificationManager::class.java) ?: return
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "update")) else @Suppress("DEPRECATION") Notification.Builder(c)
-            nm.notify(NOTE_ID + 3, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(L.s("✓ {0} updated to build {1}").replace("{0}", APP).replace("{1}", "%02d".format(build)))
+            nm.notifyLog(NOTE_ID + 3, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(L.s("✓ {0} updated to build {1}").replace("{0}", APP).replace("{1}", "%02d".format(build)))
                 .setContentText(versionName(c)).setAutoCancel(true).build())
         } catch (_: Exception) { }
     }
@@ -161,7 +161,7 @@ object Updater {
         try {
             val nm = c.getSystemService(NotificationManager::class.java) ?: return
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "update")) else @Suppress("DEPRECATION") Notification.Builder(c)
-            nm.notify(NOTE_ID + 4, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(L.s("✓ Patient's phone updated to build {0}").replace("{0}", "%02d".format(build)))
+            nm.notifyLog(NOTE_ID + 4, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(L.s("✓ Patient's phone updated to build {0}").replace("{0}", "%02d".format(build)))
                 .setContentText(APP).setAutoCancel(true).build())
         } catch (_: Exception) { }
     }
@@ -355,7 +355,7 @@ object Updater {
             val pi = PendingIntent.getActivity(c, NOTE_ID, Intent(c, UpdateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, ch) else @Suppress("DEPRECATION") Notification.Builder(c)
-            nm.notify(NOTE_ID, b.setSmallIcon(c.applicationInfo.icon).setContentTitle("$APP build %02d is ready".format(build))
+            nm.notifyLog(NOTE_ID, b.setSmallIcon(c.applicationInfo.icon).setContentTitle("$APP build %02d is ready".format(build))
                 .setContentText("Downloaded and verified (signature, SHA-256, same key). Tap to install.")
                 .setContentIntent(pi).setAutoCancel(true).build())
             Sounds.after(c, "update")
