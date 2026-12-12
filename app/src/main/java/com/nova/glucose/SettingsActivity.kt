@@ -2284,6 +2284,12 @@ class SettingsActivity : BaseActivity() {
             b.addView(Ui.text(this, (if (avoid) "✓" else "✗") + " " + L.s("Android: avoid bad Wi-Fi") + " · " + (if (always) "✓" else "✗") + " " + L.s("mobile data always active") +
                 (if (!Net.nfcAllowed(this)) "\n" + L.s("Needs the ADB secure-settings permission (same command as NFC).") else ""), 12f, if (avoid && always) Ui.GOOD else Ui.WARN))
             if (!Net.nfcAllowed(this)) b.addView(Ui.text(this, Net.ADB_NFC, 12f, Ui.ACCENT).apply { setTextIsSelectable(true) })
+            b.addView(Ui.text(this, "🩸 " + L.s("Glucose first: only proven-good Wi-Fi is used; slow or no-internet Wi-Fi is avoided and quickly retested every 2 h.") + "\n" + NetLive.routeLine(this), 12.5f, Ui.TEXT, true).apply { setPadding(0, Ui.dp(context, 6), 0, 0) })
+            NetLive.mem(this).values.forEach { n ->
+                val line = NetLive.netLines(this).firstOrNull { it.contains(n.ssid) } ?: n.ssid
+                if (n.st == "slow" || n.st == "none") b.addView(Ui.button(this, line + " · ↻ " + L.s("Try again")) { NetLive.tryAgain(this, n.ssid); Ui.toast(this, "OK"); renderNet() }, Ui.lp(top = Ui.dp(this, 3)))
+                else b.addView(Ui.text(this, line, 12.5f, Ui.TEXT))
+            }
             b.addView(Ui.text(this, "Wi-Fi: " + NetLive.qualityLine("w") + "\n" + L.s("Mobile data") + ": " + NetLive.qualityLine("c") +
                 (if (NetLive.why.isNotBlank()) "\n⚠ Wi-Fi " + NetLive.why else ""), 12f, if (NetLive.why.isNotBlank()) Ui.WARN else Ui.TEXT))
             b.addView(Ui.text(this, L.s("Wi-Fi counts as bad: response above 1 s for 1 min, 3 of 12 tests lost, or below 0.3 MB/s twice."), 11.5f, Ui.MUTED))

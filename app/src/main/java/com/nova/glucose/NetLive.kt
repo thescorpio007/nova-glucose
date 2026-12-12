@@ -167,6 +167,22 @@ object NetLive {
     /** Nova's tests can measure this network (at least one test got through recently). */
     fun measurable(key: String): Boolean { val s = samples(key); return s.size < 6 || s.any { it.ok } }
 
+    /** Route + remembered Wi-Fi networks, for the connection card. */
+    fun routeLine(c: Context): String {
+        val cur = curSsid(c)?.first
+        val m = mem(c)
+        return if (cur != null && m[cur]?.st != "slow" && m[cur]?.st != "none") L.s("Route: Wi-Fi '{0}'").replace("{0}", cur)
+            else L.s("Route: mobile data") + (m.values.firstOrNull { it.st != "good" }?.let { " (" + L.s("Wi-Fi '{0}' {1}").replace("{0}", it.ssid).replace("{1}", it.why.ifBlank { it.st }) + ")" } ?: "")
+    }
+    fun netLines(c: Context): List<String> {
+        val tf = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+        return mem(c).values.map { n ->
+            (when (n.st) { "good" -> "✓"; "slow" -> "🐢"; "none" -> "✗"; else -> "?" }) + " " + n.ssid +
+                (n.mbs?.let { " · " + "%.2f MB/s".format(java.util.Locale.US, it) } ?: "") +
+                (if (n.st != "good" && n.next > 1) " · " + L.s("retest {0}").replace("{0}", tf.format(java.util.Date(n.next))) else "")
+        }
+    }
+
     fun qualityLine(key: String): String {
         val s = samples(key); if (s.isEmpty()) return "—"
         if (!measurable(key)) return L.s("quality can't be measured on this network (Android confirms internet ✓)")
@@ -212,10 +228,10 @@ object NetLive {
 
     private var goodSince = 0L
 
-    /** Her phone on Wi-Fi, no new reading for 8 min, while LibreLink still reaches the sensor → the Wi-Fi isn't carrying the uploads. */
+    /** Her phone on Wi-Fi, no new reading for 5 min, while LibreLink still reaches the sensor → the Wi-Fi isn't carrying the uploads. */
     private fun uploadGap(c: Context, now: Long): Boolean {
         val st = Store(c)
-        if (st.lastTs <= 0 || now - st.lastTs < 8 * 60_000L || now - st.lastTs > 6 * 3600_000L) return false
+        if (st.lastTs <= 0 || now - st.lastTs < 5 * 60_000L || now - st.lastTs > 6 * 3600_000L) return false
         val sensorLost = st.raw.getString("ll_last_kind", "") == "stale" && now - st.raw.getLong("ll_last_ts", 0L) < 15 * 60_000L
         if (sensorLost) return false                                   // that's Bluetooth / distance, not internet
         val warm = try { Sensor.warmingUp(c) } catch (_: Exception) { false }
@@ -252,22 +268,116 @@ object NetLive {
             ErrorLog.e("Network", if (target != null) "Nova's own traffic moved to mobile data (Wi-Fi ${why.ifBlank { L.s("no internet") }})" else "Nova's own traffic back on the phone's normal network")
         }
         if (!patient) return
-        // 2. watchdog (her phone): drop a bad Wi-Fi when mobile data is better
-        if (bad && why.isNotBlank() && cellBetter()) dropWifi(c, why)
-        else if (wifi != null && cellBetter() && uploadGap(c, now)) dropWifi(c, L.s("readings not arriving (upload gap)"))
-        // back on Wi-Fi only after 2 min of good quality (no ping-pong notes)
-        if (wifi != null && !bad && wifiOk == true) { if (goodSince == 0L) goodSince = now } else goodSince = 0L
-        val badSsid = st.raw.getString("nl_bad_ssid", "").orEmpty()
-        val speedOk = (wifiMbs ?: 0.0) >= MIN_MBS && slowSpeeds == 0
-        if (badSsid.isNotBlank() && goodSince > 0 && now - goodSince >= 2 * 60_000L && speedOk) {
-            st.raw.getInt("nl_bad_id", -1).takeIf { it >= 0 }?.let { id -> try { @Suppress("DEPRECATION") (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).enableNetwork(id, false) } catch (_: Exception) { } }
-            st.raw.edit().putString("nl_bad_ssid", "").putInt("nl_bad_id", -1).putLong("nl_retest", 0L).apply()
-            ErrorLog.e("Network", "Wi-Fi '$badSsid' works well again → back on Wi-Fi")
-            event(c, "wifi", badSsid)
-        }
-        val ra = st.raw.getLong("nl_retest", 0L)
-        if (ra in 1..now) { resetWifi(); retest(c) }
+        glucoseFirst(c, wifi, now)
         mobileDataCheck(c)
+    }
+
+    // ------------------------------------------------------------------ 🩸 "Glucose first" — one decision engine (her phone)
+    // Each Wi-Fi is remembered as good / slow / none (no internet). Only proven-good Wi-Fi is used; slow or no-internet Wi-Fi is
+    // avoided (disconnected, device owner) and retested every 2 h with a quick 30-s test (one speed test). Readings not arriving for
+    // 5 min while LibreLink still has the sensor → that Wi-Fi is avoided at once. Daily data used up → slow Wi-Fi is allowed again.
+    const val RETEST_EVERY = 2 * 3600_000L
+    private const val EVAL_MS = 45_000L
+    class NetMem(val ssid: String, var st: String, var mbs: Double?, var ts: Long, var id: Int, var next: Long, var why: String)
+    fun mem(c: Context): MutableMap<String, NetMem> {
+        val o = try { JSONObject(Store(c).raw.getString("nl_nets", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val m = linkedMapOf<String, NetMem>()
+        o.keys().forEach { k -> val j = o.getJSONObject(k); m[k] = NetMem(k, j.optString("st"), if (j.has("mbs")) j.optDouble("mbs") else null, j.optLong("ts"), j.optInt("id", -1), j.optLong("next"), j.optString("why")) }
+        return m
+    }
+    private fun save(c: Context, m: Map<String, NetMem>) {
+        val o = JSONObject(); m.values.forEach { n -> o.put(n.ssid, JSONObject().put("st", n.st).apply { n.mbs?.let { put("mbs", it) } }.put("ts", n.ts).put("id", n.id).put("next", n.next).put("why", n.why)) }
+        Store(c).raw.edit().putString("nl_nets", o.toString()).putString("nl_bad_ssid", m.values.filter { it.st != "good" }.joinToString(", ") { it.ssid }).apply()
+    }
+    /** "Try this Wi-Fi again" (Settings). */
+    fun tryAgain(c: Context, ssid: String) { val m = mem(c); m[ssid]?.let { it.next = 1L; save(c, m) }; ErrorLog.e("Network", "Wi-Fi '$ssid': try again (asked)") }
+
+    private var evalSsid = ""; private var evalStart = 0L; private var pendingSsid = ""; private var pendingUntil = 0L
+
+    @Suppress("DEPRECATION", "MissingPermission")
+    private fun curSsid(c: Context): Pair<String, Int>? = try {
+        val i = (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).connectionInfo
+        val s = i?.ssid?.trim('"'); if (s.isNullOrBlank() || s == "<unknown ssid>") null else s to (i.networkId)
+    } catch (_: Exception) { null }
+
+    private fun usedUp(c: Context): Boolean = try {
+        val g = DataPlan.gb(c); val u = Store(c).raw.getString("plan_used", "")?.toDoubleOrNull()
+        DataPlan.on(c) && g > 0 && u != null && u >= g && Store(c).raw.getLong("plan_used_ps", 0L) == DataPlan.periodStart(c)
+    } catch (_: Exception) { false }
+
+    @Suppress("DEPRECATION")
+    private fun setAllowed(c: Context, id: Int, allow: Boolean): Boolean {
+        if (id < 0 || !Net.owner(c)) return false
+        val wm = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        return try { if (allow) wm.enableNetwork(id, false) else (wm.disableNetwork(id) or wm.disconnect()) } catch (_: Exception) { false }
+    }
+
+    private fun glucoseFirst(c: Context, wifi: Pair<Network, NetworkCapabilities>?, now: Long) {
+        val m = mem(c)
+        // one-time move from the old rules: a Wi-Fi the old watchdog disabled is remembered as slow (so it gets retested)
+        val oldId = Store(c).raw.getInt("nl_bad_id", -1); val oldSsid = Store(c).raw.getString("nl_bad_ssid", "").orEmpty()
+        if (m.isEmpty() && oldId >= 0 && oldSsid.isNotBlank() && !oldSsid.contains(",")) {
+            m[oldSsid] = NetMem(oldSsid, "slow", null, now, oldId, now + RETEST_EVERY, L.s("too slow")); Store(c).raw.edit().putInt("nl_bad_id", -1).apply(); save(c, m)
+        }
+        val upGone = usedUp(c)
+        // daily data used up → slow Wi-Fi allowed again (better than nothing)
+        if (upGone) {
+            m.values.filter { it.st == "slow" && it.id >= 0 && it.next != -2L }.forEach { setAllowed(c, it.id, true); it.next = -2L
+                ErrorLog.e("Network", "daily data used up → slow Wi-Fi '${it.ssid}' allowed again") }
+            save(c, m)
+        } else m.values.filter { it.next == -2L }.forEach { it.next = now; save(c, m) }
+        val cur = if (wifi != null) curSsid(c) else null
+        if (cur == null) {
+            evalSsid = ""
+            // time for a retest? let one avoided Wi-Fi in for a quick test
+            if (pendingSsid.isNotBlank() && now > pendingUntil) { m[pendingSsid]?.let { setAllowed(c, it.id, false); it.next = now + RETEST_EVERY; save(c, m) }; pendingSsid = "" }
+            if (pendingSsid.isBlank() && !upGone && cellBetter()) m.values.firstOrNull { it.st != "good" && it.id >= 0 && it.next in 1..now }?.let {
+                pendingSsid = it.ssid; pendingUntil = now + 3 * 60_000L; setAllowed(c, it.id, true)
+                ErrorLog.e("Network", "quick retest of Wi-Fi '${it.ssid}' (30 s)")
+            }
+            return
+        }
+        val (ssid, id) = cur
+        val n = m.getOrPut(ssid) { NetMem(ssid, "", null, 0L, id, 0L, "") }
+        n.id = id
+        if (pendingSsid == ssid) pendingSsid = ""
+        // a Wi-Fi known as slow / no internet joined by itself → leave at once (unless data is used up, or a retest is running)
+        if (n.st != "good" && n.st != "" && evalSsid != ssid && !upGone && n.next !in 1..now) {
+            if (n.st == "none" || cellBetter()) { setAllowed(c, id, false); save(c, m); return }
+        }
+        // unknown Wi-Fi, or retest: quick evaluation (speed test now)
+        if (n.st == "" || (n.st != "good" && n.next in 1..now)) {
+            if (evalSsid != ssid) { evalSsid = ssid; evalStart = now; resetWifi(); lastSpeed = 0L; if (wifi != null && wifiOk == true) speed(wifi.first) }
+        }
+        val evaluating = evalSsid == ssid && now - evalStart < EVAL_MS
+        // decide
+        var verdict = ""; var why2 = ""
+        if (wifiOk == false && wifiBadSince > 0 && now - wifiBadSince >= (if (evaluating) 10_000L else BAD_AFTER)) { verdict = "none"; why2 = L.s("no internet") }
+        else if (evaluating && wifiMbs != null) {
+            if (wifiMbs!! < MIN_MBS) { verdict = "slow"; why2 = L.s("too slow ({0} MB/s)").replace("{0}", "%.2f".format(java.util.Locale.US, wifiMbs)) }
+            else if (lost("w") < LOST_MAX) verdict = "good"
+        } else if (evalSsid == ssid && now - evalStart >= EVAL_MS) verdict = if (wifiOk == true && measurable("w") && (wifiMbs ?: 1.0) >= MIN_MBS) "good" else if (wifiOk == true) "good" else "none"
+        else if (why.isNotBlank()) { verdict = if (wifiOk == false) "none" else "slow"; why2 = why }
+        if (verdict == "" && uploadGap(c, now)) { verdict = "slow"; why2 = L.s("readings not arriving (upload gap)") }
+        if (verdict == "") return
+        evalSsid = ""
+        val was = n.st
+        n.st = verdict; n.ts = now; n.mbs = wifiMbs ?: n.mbs; n.why = why2
+        if (verdict == "good") {
+            n.next = 0L; save(c, m)
+            if (was == "slow" || was == "none") { ErrorLog.e("Network", "Wi-Fi '$ssid' is good again (${"%.2f".format(java.util.Locale.US, wifiMbs ?: 0.0)} MB/s) → back on Wi-Fi"); event(c, "wifi", ssid) }
+            else if (was == "") ErrorLog.e("Network", "Wi-Fi '$ssid' tested good")
+            return
+        }
+        if (upGone && verdict == "slow") { save(c, m); return }               // data used up: keep the slow Wi-Fi
+        if (!cellBetter() && verdict == "slow") { save(c, m); return }         // data no better: stay
+        n.next = now + RETEST_EVERY
+        val ok = setAllowed(c, id, false)
+        save(c, m)
+        if (was == "good" || was == "") {
+            ErrorLog.e("Network", "Wi-Fi '$ssid' $why2 → " + if (ok) "avoided, phone on mobile data (quick retest every 2 h)" else "Android moves apps to mobile data (not device owner)")
+            event(c, "data", ssid, why2)
+        } else ErrorLog.e("Network", "quick retest: Wi-Fi '$ssid' still $why2 → avoided (next retest in 2 h)")
     }
 
     // ------------------------------------------------------------------ layer 1: Android's own switch
@@ -307,7 +417,8 @@ object NetLive {
         try { cm(c).bindProcessToNetwork(null) } catch (_: Exception) { }; bound = null
         val st = Store(c); val id = st.raw.getInt("nl_bad_id", -1)
         if (id >= 0) try { @Suppress("DEPRECATION") (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).enableNetwork(id, false) } catch (_: Exception) { }
-        st.raw.edit().putInt("nl_bad_id", -1).putString("nl_bad_ssid", "").putLong("nl_retest", 0L).apply()
+        mem(c).values.forEach { setAllowed(c, it.id, true) }
+        st.raw.edit().putInt("nl_bad_id", -1).putString("nl_bad_ssid", "").putLong("nl_retest", 0L).putString("nl_nets", "{}").apply()
     }
 
     // ------------------------------------------------------------------ layer 2: drop the bad Wi-Fi (device owner)

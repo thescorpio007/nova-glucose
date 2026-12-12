@@ -38,6 +38,7 @@ object PhoneHealth {
         } catch (_: Exception) { }
         NetLive.wifiOk?.let { o.put("wok", it) }; NetLive.cellOk?.let { o.put("cok", it) }
         o.put("wq", NetLive.qualityLine("w")).put("cq", NetLive.qualityLine("c")).put("why", NetLive.why)
+        try { o.put("route", NetLive.routeLine(c)).put("nets", NetLive.netLines(c).joinToString("\n")) } catch (_: Exception) { }
         BtGuard.libreExempt(c)?.let { o.put("llbat", it) }
         st.raw.getString("nl_bad_ssid", "").orEmpty().takeIf { it.isNotBlank() }?.let { o.put("bad", it) }
         try { (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo?.ssid?.trim('"')
@@ -115,6 +116,8 @@ object PhoneHealth {
             "Bluetooth ${yn("bt")} · LibreLink ${AppGuard.stateText(o.optString("ll"))}" +
                 (o.optLong("last").takeIf { it > 0 }?.let { " · " + L.s("last reading {0}").replace("{0}", tf.format(Date(it))) } ?: ""),
             L.s("Battery") + " ${o.optInt("bat", -1).takeIf { it >= 0 }?.let { "$it%" } ?: "—"}" + (if (o.optBoolean("chg")) " ⚡" else "") + (if (o.optBoolean("saver")) " · " + L.s("battery saver ON") else ""))
+        o.optString("route").takeIf { it.isNotBlank() }?.let { l += "🩸 $it" }
+        o.optString("nets").takeIf { it.isNotBlank() }?.let { l += it }
         l += "Wi-Fi: " + o.optString("wq", "—") + " · " + L.s("data") + ": " + o.optString("cq", "—")
         if (o.has("llbat")) l += "LibreLink " + (if (o.optBoolean("llbat")) "✓ " + L.s("never put to sleep") else "⚠ " + L.s("may be put to sleep by battery saving"))
         o.optString("bad").takeIf { it.isNotBlank() }?.let { l += "⚠ " + L.s("On mobile data: Wi-Fi '{0}' has no internet").replace("{0}", it) }
