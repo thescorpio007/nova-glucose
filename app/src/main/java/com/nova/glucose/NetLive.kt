@@ -96,7 +96,8 @@ object NetLive {
         val all = nets(c, NetworkCapabilities.TRANSPORT_WIFI)
         val act = try { cm(c).activeNetwork } catch (_: Exception) { null }
         val now = System.currentTimeMillis()
-        return all.sortedBy { if (it.first == act) 0 else 1 }.firstOrNull { (blocked[it.first.toString()] ?: 0L) < now } ?: all.firstOrNull { it.first == act } ?: all.firstOrNull()
+        // only the second Wi-Fi link (not usable by apps) left → treat Wi-Fi as not connected
+        return all.sortedBy { if (it.first == act) 0 else 1 }.firstOrNull { (blocked[it.first.toString()] ?: 0L) < now }
     }
 
     /** One test through this network: an empty Google "204" page; records success and response time. */
@@ -110,8 +111,9 @@ object NetLive {
             val code = u.responseCode; u.disconnect(); code == 204
         } catch (e: Exception) {
             if ((e.message ?: "").contains("EPERM")) {         // this Wi-Fi link isn't usable by apps: skip it for 10 min, don't count a lost test
+                val first = !blocked.containsKey(n.toString())
                 blocked[n.toString()] = now + 10 * 60_000L; probes.remove(key)
-                ErrorLog.e("Network", "Wi-Fi link $n not usable by apps (second Wi-Fi link) → skipped")
+                if (first) ErrorLog.e("Network", "Wi-Fi link $n not usable by apps (second Wi-Fi link) → skipped")
                 return true
             }
             false
@@ -210,6 +212,16 @@ object NetLive {
 
     private var goodSince = 0L
 
+    /** Her phone on Wi-Fi, no new reading for 8 min, while LibreLink still reaches the sensor → the Wi-Fi isn't carrying the uploads. */
+    private fun uploadGap(c: Context, now: Long): Boolean {
+        val st = Store(c)
+        if (st.lastTs <= 0 || now - st.lastTs < 8 * 60_000L || now - st.lastTs > 6 * 3600_000L) return false
+        val sensorLost = st.raw.getString("ll_last_kind", "") == "stale" && now - st.raw.getLong("ll_last_ts", 0L) < 15 * 60_000L
+        if (sensorLost) return false                                   // that's Bluetooth / distance, not internet
+        val warm = try { Sensor.warmingUp(c) } catch (_: Exception) { false }
+        return !warm
+    }
+
     private fun tick(c: Context) {
         val st = Store(c)
         val on = on(c)
@@ -242,10 +254,12 @@ object NetLive {
         if (!patient) return
         // 2. watchdog (her phone): drop a bad Wi-Fi when mobile data is better
         if (bad && why.isNotBlank() && cellBetter()) dropWifi(c, why)
+        else if (wifi != null && cellBetter() && uploadGap(c, now)) dropWifi(c, L.s("readings not arriving (upload gap)"))
         // back on Wi-Fi only after 2 min of good quality (no ping-pong notes)
         if (wifi != null && !bad && wifiOk == true) { if (goodSince == 0L) goodSince = now } else goodSince = 0L
         val badSsid = st.raw.getString("nl_bad_ssid", "").orEmpty()
-        if (badSsid.isNotBlank() && goodSince > 0 && now - goodSince >= 2 * 60_000L) {
+        val speedOk = (wifiMbs ?: 0.0) >= MIN_MBS && slowSpeeds == 0
+        if (badSsid.isNotBlank() && goodSince > 0 && now - goodSince >= 2 * 60_000L && speedOk) {
             st.raw.getInt("nl_bad_id", -1).takeIf { it >= 0 }?.let { id -> try { @Suppress("DEPRECATION") (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).enableNetwork(id, false) } catch (_: Exception) { } }
             st.raw.edit().putString("nl_bad_ssid", "").putInt("nl_bad_id", -1).putLong("nl_retest", 0L).apply()
             ErrorLog.e("Network", "Wi-Fi '$badSsid' works well again → back on Wi-Fi")
