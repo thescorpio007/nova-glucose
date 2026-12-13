@@ -61,6 +61,48 @@ object Sensor {
         } catch (_: Exception) { }
     }
 
+    // ------------------------------------------------------------------ sensor error / readings paused by the sensor
+    private val PAUSE_WORDS = listOf("sensor error", "readings paused", "paused", "erreur du capteur", "erreur capteur", "suspendu", "en pause",
+        "خطأ في المستشعر", "خطأ المستشعر", "متوقفة مؤقت", "إيقاف القراءات")
+    fun isPauseText(t: String) = t.lowercase().let { s -> PAUSE_WORDS.any { it in s } }
+
+    /** Her phone: LibreLink says the sensor paused its readings (quality checks). */
+    fun paused(c: Context, how: String) {
+        val st = Store(c); val now = System.currentTimeMillis(); val r = st.raw
+        val active = pausedActive(c)
+        r.edit().putLong("sensor_rt_pause_seen", now).apply()
+        if (!active) {
+            r.edit().putLong("sensor_rt_pause_start", now).putLong("sensor_rt_pause_rem", now).putBoolean("sensor_rt_pause_3h", false).putBoolean("sensor_rt_pause_on", true).apply()
+            ErrorLog.e("Sensor", "sensor error: readings paused by the sensor ($how)")
+            NetLive.event(c, "sperr", "")
+        }
+    }
+    fun pausedSince(c: Context) = Store(c).raw.getLong("sensor_rt_pause_start", 0L)
+    /** Her phone: still paused = seen in the last 20 min and no reading arrived since it started. */
+    fun pausedActive(c: Context): Boolean {
+        val st = Store(c); val r = st.raw; val now = System.currentTimeMillis()
+        val s = r.getLong("sensor_rt_pause_start", 0L)
+        return s > 0 && r.getBoolean("sensor_rt_pause_on", false) && now - r.getLong("sensor_rt_pause_seen", 0L) < 20 * 60_000L && st.lastTs < s
+    }
+    /** Every minute (her phone): reminders every 30 min, "replace the sensor" after 3 h, "resumed" when readings come back. */
+    fun pauseTick(c: Context) {
+        val st = Store(c); val r = st.raw; val now = System.currentTimeMillis()
+        if (!r.getBoolean("sensor_rt_pause_on", false)) return
+        if (!pausedActive(c)) {
+            r.edit().putBoolean("sensor_rt_pause_on", false).apply()
+            if (st.lastTs > pausedSince(c)) { ErrorLog.e("Sensor", "sensor readings resumed"); NetLive.event(c, "spok", "") }
+            return
+        }
+        if (now - pausedSince(c) >= 3 * 3600_000L && !r.getBoolean("sensor_rt_pause_3h", false)) { r.edit().putBoolean("sensor_rt_pause_3h", true).putLong("sensor_rt_pause_rem", now).apply(); NetLive.event(c, "sperr3h", "") }
+        else if (now - r.getLong("sensor_rt_pause_rem", 0L) >= 30 * 60_000L) { r.edit().putLong("sensor_rt_pause_rem", now).apply(); NetLive.event(c, "sperr", PhoneHealth.dur(now - pausedSince(c))) }
+    }
+    /** Family phone: her sensor reported paused readings recently and nothing newer arrived. */
+    fun patientPaused(c: Context): Boolean {
+        val st = Store(c); val o = try { org.json.JSONArray(st.raw.getString("sync_netsw", "[]")) } catch (_: Exception) { return false }
+        val ev = (0 until o.length()).map { o.getJSONObject(it) }.filter { it.optString("to").startsWith("sp") }.maxByOrNull { it.optLong("ts") } ?: return false
+        return ev.optString("to") != "spok" && System.currentTimeMillis() - ev.optLong("ts") < 45 * 60_000L && st.lastTs < ev.optLong("ts")
+    }
+
     fun model(c: Context) = Store(c).raw.getString(MODEL, "") ?: ""
     fun days(c: Context) = Store(c).raw.getInt(DAYS, 14).coerceIn(1, 30)
     fun setModel(c: Context, m: String, d: Int) = Store(c).raw.edit().putString(MODEL, m.trim()).putInt(DAYS, d.coerceIn(1, 30)).apply()

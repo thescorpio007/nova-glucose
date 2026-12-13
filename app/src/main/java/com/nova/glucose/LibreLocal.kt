@@ -56,6 +56,7 @@ object LibreLocal {
         val t = "$title $text".lowercase()
         val mg = Regex("(\\d{2,3})\\s*mg").find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val kind = when {
+            Sensor.isPauseText(t) -> { Sensor.paused(c, "LibreLink notification"); return }
             listOf("signal", "perte", "إشارة").any { it in t } && !listOf("low", "high", "bas", "élev", "منخفض", "مرتفع").any { it in t } -> "stale"
             listOf("sensor", "capteur", "مستشعر").any { it in t } && !listOf("low", "high", "bas", "élev", "faible", "منخفض", "مرتفع", "hypo", "hyper").any { it in t } -> { Sensor.libreInfo(c, title, text); return }
             listOf("low", "bas", "faible", "منخفض", "hypo").any { it in t } -> if (mg in 1..st.urgentLow) "urgent_low" else "low"
@@ -155,6 +156,7 @@ class LibreScreen : AccessibilityService() {
             if (n == null || depth > 40) return
             val t = n.text?.toString()?.trim().orEmpty()
             if (t.contains("mg/dL", true)) unit = true
+            if (t.length in 6..120 && Sensor.isPauseText(t)) try { Sensor.paused(applicationContext, "LibreLink screen") } catch (_: Exception) { }
             Regex("^(\\d{2,3})$").find(t)?.let { m -> val r = Rect(); n.getBoundsInScreen(r); nums += m.groupValues[1].toInt() to r.height() }
             for (i in 0 until n.childCount) walk(try { n.getChild(i) } catch (_: Exception) { null }, depth + 1)
         }

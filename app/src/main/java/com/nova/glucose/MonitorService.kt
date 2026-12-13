@@ -134,6 +134,7 @@ class MonitorService : Service() {
             try { Forecast.maybeWarn(this@MonitorService) } catch (_: Exception) { }
             try { CarbsMissing.maybe(this@MonitorService) } catch (_: Exception) { }
             try { Sensor.check(this@MonitorService) } catch (_: Exception) { }
+            try { Sensor.pauseTick(this@MonitorService) } catch (_: Exception) { }
             try { BtGuard.maybe(this@MonitorService) } catch (_: Exception) { }
             try { PhoneHealth.maybe(this@MonitorService) } catch (_: Exception) { }
             try { DataPlan.maybe(this@MonitorService) } catch (_: Exception) { }
@@ -229,6 +230,11 @@ class MonitorService : Service() {
                 ErrorLog.e("Alert", "no-signal alarm silenced: LibreLinkUp is down for maintenance (LibreLink alarms still relayed)")
             }
             nm.cancel(ID_ALERT)
+            return
+        }
+        if (noSignal && (if (st.isPatient) Sensor.pausedActive(this) else Sensor.patientPaused(this))) {
+            if (st.raw.getLong("pause_quiet_log", 0L) < now - 30 * 60_000L) { st.raw.edit().putLong("pause_quiet_log", now).apply(); ErrorLog.e("Alert", "no-signal alarm replaced by sensor-error notes (readings paused by the sensor)") }
+            nm.cancel(ID_ALERT); if (AlarmPlayer.kind == "stale") AlarmPlayer.dismiss(this, "Stopped automatically (sensor error — notes instead)")
             return
         }
         if (noSignal && Sensor.warmingUp(this)) {

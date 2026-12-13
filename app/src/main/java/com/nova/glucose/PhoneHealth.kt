@@ -48,7 +48,7 @@ object PhoneHealth {
         o.put("ll", if (lp == null) "missing" else AppGuard.state(c, lp))
         o.put("lln", st.raw.getLong("ll_last_ts", 0L)).put("llk", st.raw.getString("ll_last_kind", "") ?: "")
         o.put("llscr", st.raw.getLong("ll_scr_ts", 0L))
-        o.put("last", st.lastTs).put("mg", st.lastMg)
+        o.put("last", st.lastTs).put("mg", st.lastMg).put("sp", try { Sensor.pausedActive(c) } catch (_: Exception) { false })
         try {
             val b = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val lvl = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1; val sc = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
@@ -97,6 +97,7 @@ object PhoneHealth {
             bat in 0..5 && !o.optBoolean("chg") -> L.s("Her phone battery is {0}%.").replace("{0}", "$bat")
             o.has("bt") && !o.optBoolean("bt") -> L.s("Bluetooth is off on her phone.")
             o.optString("ll") !in listOf("ok", "") -> L.s("LibreLink is {0} on her phone.").replace("{0}", AppGuard.stateText(o.optString("ll")))
+            o.optBoolean("sp") -> L.s("Sensor error: readings paused by the sensor (quality check) — not distance. Use the meter.")
             o.optString("llk") == "stale" && System.currentTimeMillis() - o.optLong("lln") < 15 * 60_000L ->
                 L.s("LibreLink lost the sensor: her phone is too far from her or Bluetooth dropped. Keep the phone close to her.")
             else -> L.s("Her phone is online, but LibreLink isn't sending (sensor out of range or Bluetooth).")

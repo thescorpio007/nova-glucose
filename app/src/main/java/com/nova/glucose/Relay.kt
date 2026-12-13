@@ -39,6 +39,7 @@ object Relay {
             val fresh = now - st.lastTs < st.staleMin.coerceIn(5, 240) * 60_000L
             if (fresh) { ErrorLog.e("Alert", "patient's stale not rung: this phone has readings (last ${(now - st.lastTs) / 60_000} min ago, ${st.lastMg} mg/dL)"); return "urg" }
             if (Sensor.warmingUp(c)) { ErrorLog.e("Alert", "patient's stale not rung: new sensor warming up"); return "urg" }
+            if (Sensor.patientPaused(c)) { ErrorLog.e("Alert", "patient's stale not rung: sensor error (readings paused)"); return "urg" }
         }
         if (recovered(st, kind, ts)) { ErrorLog.e("Alert", "patient's $kind (${it.optInt("mg")} mg/dL) not rung: this phone already has a newer reading, ${st.lastMg} mg/dL"); return "urg" }
         val age = (now - ts) / 60_000

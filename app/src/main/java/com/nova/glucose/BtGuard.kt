@@ -59,7 +59,7 @@ object BtGuard {
         val r = st.raw; val now = System.currentTimeMillis()
         if (adapter(c)?.isEnabled == false && Net.owner(c) && now > r.getLong("bt_restarting", 0L)) { if (setBt(c, true)) ErrorLog.e("Network", "Bluetooth was off → switched back on") }
         val lastStale = r.getLong("ll_last_ts", 0L)
-        val active = r.getString("ll_last_kind", "") == "stale" && now - lastStale < 7 * 60_000L && st.lastTs < lastStale
+        val active = r.getString("ll_last_kind", "") == "stale" && now - lastStale < 7 * 60_000L && st.lastTs < lastStale && !Sensor.pausedActive(c)
         if (!active) { if (r.getLong("bt_loss_since", 0L) != 0L) r.edit().putLong("bt_loss_since", 0L).putBoolean("bt_voiced", false).apply(); return }
         val since = r.getLong("bt_loss_since", 0L).takeIf { it > 0 } ?: lastStale.also { r.edit().putLong("bt_loss_since", it).apply() }
         if (now - since < 10 * 60_000L) return
