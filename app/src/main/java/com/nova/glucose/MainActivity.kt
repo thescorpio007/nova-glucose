@@ -36,6 +36,14 @@ class MainActivity : BaseActivity() {
     private lateinit var eatLine: TextView
     private lateinit var rangeBtn: TextView
     private lateinit var msgBtn: TextView
+    private var bellBtn: TextView? = null
+    private fun renderBell() {
+        val n = try { NotifLog.unseen(this) } catch (_: Exception) { 0 }
+        bellBtn?.text = if (n > 0) "🔔 $n" else "🔔"
+        bellBtn?.background = Ui.round(if (n > 0) Ui.WARN else Ui.CARD2, Ui.dp(this, 18).toFloat())
+        bellBtn?.setTextColor(if (n > 0) 0xFF1A1A1A.toInt() else Ui.TEXT)
+        bellBtn?.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0)
+    }
 
     /** 💬 Messages: red with the number of unread messages. */
     private lateinit var meetBtn: TextView
@@ -294,6 +302,8 @@ class MainActivity : BaseActivity() {
         val topRow = Ui.row(this).apply { gravity = Gravity.CENTER_VERTICAL }
         topRow.addView(rangeBtn, Ui.lp(-2, Ui.dp(this, 36)))
         topRow.addView(View(this), Ui.lp(0, 1, weight = 1f))
+        bellBtn = Ui.smallButton(this, "🔔") { NotifLog.show(this) { renderBell() }; renderBell() }   // 🔔 notification history (every phone)
+        topRow.addView(bellBtn, Ui.lp(-2, Ui.dp(this, 36), end = Ui.dp(this, 8)))
         msgBtn = Ui.smallButton(this, "") { Chat.show(this) { renderMsgBtn() }; renderMsgBtn() }
         topRow.addView(msgBtn, Ui.lp(-2, Ui.dp(this, 36)))
         gc.addView(topRow)
@@ -421,6 +431,7 @@ class MainActivity : BaseActivity() {
 
         renderAdvice(r)
         renderMsgBtn()
+        renderBell()
         renderMeeting()
     }
 

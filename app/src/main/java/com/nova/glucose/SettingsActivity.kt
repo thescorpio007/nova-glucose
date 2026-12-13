@@ -217,9 +217,6 @@ class SettingsActivity : BaseActivity() {
         val sv = ScrollView(this).apply { addView(root); setBackgroundColor(Ui.BG) }
         val head = Ui.row(this)
         head.addView(Ui.title(this, "Settings"), Ui.lp(0, weight = 1f))
-        bellBtn = Ui.smallButton(this, "🔔") { NotifLog.show(this) { renderBell() } }.apply { tag = "free" }
-        head.addView(bellBtn, Ui.lp(-2, Ui.dp(this, 36), end = Ui.dp(this, 8)))
-        renderBell()
         lockBtn = Ui.smallButton(this, "") { toggleLock() }.apply { tag = "free" }
         head.addView(lockBtn, Ui.lp(-2, Ui.dp(this, 36), end = Ui.dp(this, 8)))
         head.addView(Ui.smallButton(this, "Done") { save(true); finish() }.apply { tag = "free" })
