@@ -20,7 +20,7 @@ object Relay {
         val now = System.currentTimeMillis()
         st.raw.edit().putString("relay_last", JSONObject().put("kind", kind).put("mg", mg).put("ts", now).put("ti", title).put("b", body).put("ll", fromLibre).toString()).apply()
         Db.get(c).queue("urg-$kind-$now", "urg")
-        ErrorLog.e("Alert", "relayed to the family: $kind $mg mg/dL")
+        ErrorLog.e("Alert", "relayed to the family: $kind" + (if (mg > 0) " $mg mg/dL" else ""))
     }
 
     fun item(c: Context, gid: String): JSONObject? {
@@ -34,14 +34,14 @@ object Relay {
         val st = Store(c); val now = System.currentTimeMillis()
         val kind = it.optString("kind"); val ts = it.optLong("ts")
         if (st.isPatient || kind.isBlank()) return ""
-        if (now - ts > FRESH) { ErrorLog.e("Alert", "patient's $kind (${it.optInt("mg")} mg/dL) arrived ${(now - ts) / 60_000} min late: not rung"); return "urg" }
+        if (now - ts > FRESH) { ErrorLog.e("Alert", "patient's $kind${mgs(it)} arrived ${(now - ts) / 60_000} min late: not rung"); return "urg" }
         if (kind == "stale") {
             val fresh = now - st.lastTs < st.staleMin.coerceIn(5, 240) * 60_000L
             if (fresh) { ErrorLog.e("Alert", "patient's stale not rung: this phone has readings (last ${(now - st.lastTs) / 60_000} min ago, ${st.lastMg} mg/dL)"); return "urg" }
             if (Sensor.warmingUp(c)) { ErrorLog.e("Alert", "patient's stale not rung: new sensor warming up"); return "urg" }
             if (Sensor.patientPaused(c)) { ErrorLog.e("Alert", "patient's stale not rung: sensor error (readings paused)"); return "urg" }
         }
-        if (recovered(st, kind, ts)) { ErrorLog.e("Alert", "patient's $kind (${it.optInt("mg")} mg/dL) not rung: this phone already has a newer reading, ${st.lastMg} mg/dL"); return "urg" }
+        if (recovered(st, kind, ts)) { ErrorLog.e("Alert", "patient's $kind${mgs(it)} not rung: this phone already has a newer reading, ${st.lastMg} mg/dL"); return "urg" }
         val age = (now - ts) / 60_000
         val ageLine = L.s("Reading at {0}").replace("{0}", java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(ts))) +
             if (age >= 1) " (" + L.s("{0} min ago").replace("{0}", "$age") + ")" else ""
@@ -57,11 +57,13 @@ object Relay {
                 st.setLastAlert(kind, now)
                 AlarmPlayer.start(c, kind, "🚨 " + it.optString("ti") + " · " + L.s("patient's phone"), ageLine + "\n" + it.optString("b"))
                 st.raw.edit().putString("relay_ringing", JSONObject().put("kind", kind).put("ts", ts).toString()).apply()
-                ErrorLog.e("Alert", "rang the patient's urgent $kind (${it.optInt("mg")} mg/dL) · " + mode(c))
+                ErrorLog.e("Alert", "rang the patient's urgent $kind${mgs(it)} · " + mode(c))
             }
         }
         return "urg"
     }
+
+    private fun mgs(it: JSONObject): String = it.optInt("mg").let { if (it > 0) " ($it mg/dL)" else "" }
 
     /** This phone's own newest reading is newer than the relayed alarm and she is no longer in that range. */
     private fun recovered(st: Store, kind: String, ts: Long): Boolean {

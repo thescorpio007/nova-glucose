@@ -49,6 +49,7 @@ object PhoneHealth {
         o.put("lln", st.raw.getLong("ll_last_ts", 0L)).put("llk", st.raw.getString("ll_last_kind", "") ?: "")
         o.put("llscr", st.raw.getLong("ll_scr_ts", 0L))
         o.put("last", st.lastTs).put("mg", st.lastMg).put("sp", try { Sensor.pausedActive(c) } catch (_: Exception) { false })
+        try { o.put("dr", Sensor.dropsJson(c)) } catch (_: Exception) { }
         try {
             val b = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val lvl = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1; val sc = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100

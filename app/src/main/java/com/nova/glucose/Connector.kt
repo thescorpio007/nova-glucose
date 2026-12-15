@@ -308,7 +308,8 @@ object Connector {
         "network" to "her phone: Wi-Fi / data tests, Android switch, 🔀 switch log",
         "health" to "her phone: the 📱 status sent to the parents (internet, Bluetooth, LibreLink, battery)",
         "wifitest" to "tests Wi-Fi and data several ways (DNS, https, http, socket) with the exact error of each",
-        "librelink" to "her phone: LibreLink state, relayed alarms, screen readings, last LibreLink messages"
+        "librelink" to "her phone: LibreLink state, relayed alarms, screen readings, last LibreLink messages",
+        "sensor" to "🩹 sensor: model, start/end, previous sensors, 📉 drop-outs report (last 7 days) with each drop-out"
     )
 
     fun run(c: Context, tool: String, a: JSONObject): String {
@@ -363,6 +364,8 @@ object Connector {
             "librelink" -> "LibreLink: ${PhoneHealth.libre(c)} · ${PhoneHealth.libre(c)?.let { AppGuard.state(c, it) }} · relay on ${st.libreRelay} · alarm listener ${LibreLocal.listenerOn(c)} · screen reading ${LibreLocal.screenOn(c)}" +
                 "\nlast LibreLink alarm: ${st.raw.getString("ll_last_kind", "")} ${t(st.raw.getLong("ll_last_ts", 0L))} · last screen reading ${st.raw.getInt("ll_scr_mg", 0)} at ${t(st.raw.getLong("ll_scr_ts", 0L))}\n" +
                 File(c.filesDir, "errlog.txt").let { f -> if (f.exists()) f.readLines().filter { "| Relay" in it || "| Sensor" in it || "| Libre" in it }.takeLast(60).joinToString("\n") else "" }
+            "sensor" -> Sensor.aiText(c) + "📉 " + Sensor.dropReport(c).joinToString("\n") + "\nDrop-outs:\n" +
+                Sensor.drops(c, 7).joinToString("\n") { t(it.first) + " → " + (if (it.second > 0) t(it.second) + " (" + PhoneHealth.dur(it.second - it.first) + ")" else "still open") }.ifBlank { "none" }
             "action.sync_now" -> { FamilySync.kick(c); "Family sync started." }
             "action.update_check" -> { Updater.requested(c, 0, "test connector"); "Update check started. Use status in 1–2 min to see the result." }
             else -> "Unknown tool \"$tool\". Use help."

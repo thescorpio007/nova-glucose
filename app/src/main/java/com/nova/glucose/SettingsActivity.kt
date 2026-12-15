@@ -1854,6 +1854,8 @@ class SettingsActivity : BaseActivity() {
                     if (d < Sensor.days(this) - 1) " · ⚠ " + L.s("ended early") else "", 12f, Ui.MUTED))
             }
         }
+        b.addView(Ui.text(this, "📉 " + L.s("Sensor drop-outs (last 7 days)"), 13f, Ui.TEXT, true).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 2)) })
+        try { Sensor.dropReport(this).forEach { line -> b.addView(Ui.text(this, line, 12f, if (line.startsWith("⚠")) Ui.WARN else Ui.MUTED)) } } catch (_: Exception) { }
         b.addView(Ui.text(this, "Reminders on every phone: 2 days and 1 day before, every 3 h from 08:00 on the last day, and at the end. Sound: Alert sounds → 🩹 Sensor.", 11.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 8), 0, 0) })
     }
     private lateinit var sensorMsg: TextView

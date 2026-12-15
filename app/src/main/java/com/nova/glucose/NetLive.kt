@@ -179,7 +179,8 @@ object NetLive {
         return mem(c).values.map { n ->
             (when (n.st) { "good" -> "✓"; "slow" -> "🐢"; "none" -> "✗"; else -> "?" }) + " " + n.ssid +
                 (n.mbs?.let { " · " + "%.2f MB/s".format(java.util.Locale.US, it) } ?: "") +
-                (if (n.st != "good" && n.next > 1) " · " + L.s("retest {0}").replace("{0}", tf.format(java.util.Date(n.next))) else "")
+                (if (n.st != "good" && n.next > 1) " · " + L.s("retest {0}").replace("{0}", tf.format(java.util.Date(n.next))) else "") +
+                (if (n.ok1 == 1) " · " + L.s("1st test good, confirming") else "")
         }
     }
 
@@ -278,15 +279,16 @@ object NetLive {
     // 5 min while LibreLink still has the sensor → that Wi-Fi is avoided at once. Daily data used up → slow Wi-Fi is allowed again.
     const val RETEST_EVERY = 2 * 3600_000L
     private const val EVAL_MS = 45_000L
-    class NetMem(val ssid: String, var st: String, var mbs: Double?, var ts: Long, var id: Int, var next: Long, var why: String)
+    private const val CONFIRM_MS = 20 * 60_000L
+    class NetMem(val ssid: String, var st: String, var mbs: Double?, var ts: Long, var id: Int, var next: Long, var why: String, var ok1: Int = 0)
     fun mem(c: Context): MutableMap<String, NetMem> {
         val o = try { JSONObject(Store(c).raw.getString("nl_nets", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
         val m = linkedMapOf<String, NetMem>()
-        o.keys().forEach { k -> val j = o.getJSONObject(k); m[k] = NetMem(k, j.optString("st"), if (j.has("mbs")) j.optDouble("mbs") else null, j.optLong("ts"), j.optInt("id", -1), j.optLong("next"), j.optString("why")) }
+        o.keys().forEach { k -> val j = o.getJSONObject(k); m[k] = NetMem(k, j.optString("st"), if (j.has("mbs")) j.optDouble("mbs") else null, j.optLong("ts"), j.optInt("id", -1), j.optLong("next"), j.optString("why"), j.optInt("ok1", 0)) }
         return m
     }
     private fun save(c: Context, m: Map<String, NetMem>) {
-        val o = JSONObject(); m.values.forEach { n -> o.put(n.ssid, JSONObject().put("st", n.st).apply { n.mbs?.let { put("mbs", it) } }.put("ts", n.ts).put("id", n.id).put("next", n.next).put("why", n.why)) }
+        val o = JSONObject(); m.values.forEach { n -> o.put(n.ssid, JSONObject().put("st", n.st).apply { n.mbs?.let { put("mbs", it) } }.put("ts", n.ts).put("id", n.id).put("next", n.next).put("why", n.why).put("ok1", n.ok1)) }
         Store(c).raw.edit().putString("nl_nets", o.toString()).putString("nl_bad_ssid", m.values.filter { it.st != "good" }.joinToString(", ") { it.ssid }).apply()
     }
     /** "Try this Wi-Fi again" (Settings). */
@@ -362,10 +364,18 @@ object NetLive {
         if (verdict == "") return
         evalSsid = ""
         val was = n.st
+        // build 95: an avoided Wi-Fi must pass 2 quick retests in a row (20 min apart) before Nova goes back to it
+        if (verdict == "good" && (was == "slow" || was == "none") && n.ok1 == 0 && !upGone) {
+            n.ok1 = 1; n.ts = now; n.mbs = wifiMbs ?: n.mbs; n.next = now + CONFIRM_MS
+            setAllowed(c, id, false); save(c, m)
+            ErrorLog.e("Network", "quick retest: Wi-Fi '$ssid' good (${"%.2f".format(java.util.Locale.US, wifiMbs ?: 0.0)} MB/s) → confirming with a 2nd test in 20 min, phone stays on mobile data")
+            return
+        }
+        n.ok1 = 0
         n.st = verdict; n.ts = now; n.mbs = wifiMbs ?: n.mbs; n.why = why2
         if (verdict == "good") {
             n.next = 0L; save(c, m)
-            if (was == "slow" || was == "none") { ErrorLog.e("Network", "Wi-Fi '$ssid' is good again (${"%.2f".format(java.util.Locale.US, wifiMbs ?: 0.0)} MB/s) → back on Wi-Fi"); event(c, "wifi", ssid) }
+            if (was == "slow" || was == "none") { ErrorLog.e("Network", "Wi-Fi '$ssid' is good again — 2 tests in a row (${"%.2f".format(java.util.Locale.US, wifiMbs ?: 0.0)} MB/s) → back on Wi-Fi"); event(c, "wifi", ssid) }
             else if (was == "") ErrorLog.e("Network", "Wi-Fi '$ssid' tested good")
             return
         }

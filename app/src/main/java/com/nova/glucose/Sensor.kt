@@ -96,6 +96,84 @@ object Sensor {
         if (now - pausedSince(c) >= 3 * 3600_000L && !r.getBoolean("sensor_rt_pause_3h", false)) { r.edit().putBoolean("sensor_rt_pause_3h", true).putLong("sensor_rt_pause_rem", now).apply(); NetLive.event(c, "sperr3h", "") }
         else if (now - r.getLong("sensor_rt_pause_rem", 0L) >= 30 * 60_000L) { r.edit().putLong("sensor_rt_pause_rem", now).apply(); NetLive.event(c, "sperr", PhoneHealth.dur(now - pausedSince(c))) }
     }
+    // ------------------------------------------------------------------ 📉 sensor drop-outs (build 95): LibreLink lost the sensor's signal
+    private const val DROPS = "sensor_rt_drops"
+    /** Her phone: a LibreLink signal-loss alarm started a new drop-out. */
+    fun dropout(c: Context, start: Long) {
+        val r = Store(c).raw
+        val a = try { org.json.JSONArray(r.getString(DROPS, "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        val keep = org.json.JSONArray(); val cut = start - 30 * DAY
+        for (k in 0 until a.length()) a.optJSONArray(k)?.let { if (it.optLong(0) > cut) keep.put(it) }
+        keep.put(org.json.JSONArray().put(start).put(0L))
+        r.edit().putString(DROPS, keep.toString()).apply()
+    }
+    /** Every minute (her phone): an open drop-out ends at the first new reading. */
+    fun dropTick(c: Context) {
+        val st = Store(c); val r = st.raw
+        if (!r.getBoolean("sensor_rt_drops_bf", false)) { r.edit().putBoolean("sensor_rt_drops_bf", true).apply(); backfill(c) }
+        val a = try { org.json.JSONArray(r.getString(DROPS, "[]")) } catch (_: Exception) { return }
+        if (a.length() == 0) return
+        val l = a.optJSONArray(a.length() - 1) ?: return
+        if (l.optLong(1) == 0L && st.lastTs > l.optLong(0)) {
+            l.put(1, st.lastTs); r.edit().putString(DROPS, a.toString()).apply()
+            ErrorLog.e("Sensor", "drop-out ended: readings back after ${PhoneHealth.dur(st.lastTs - l.optLong(0))}")
+        }
+    }
+    /** One time (first run of build 95): rebuild the last 7 days of drop-outs from the error log (LibreLink alarms ≤ 6 min apart = one drop-out). */
+    private fun backfill(c: Context) {
+        try {
+            val f = File(c.filesDir, "errlog.txt"); if (!f.exists()) return
+            val pf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US); val cut = System.currentTimeMillis() - 7 * DAY
+            val ts = f.readLines().filter { "| Relay | LibreLink alarm on the patient's phone: stale" in it }
+                .mapNotNull { try { pf.parse(it.substring(0, 19))?.time } catch (_: Exception) { null } }.filter { it > cut }.sorted()
+            if (ts.isEmpty()) return
+            val a = org.json.JSONArray(); var s0 = ts[0]; var last = ts[0]
+            for (t in ts.drop(1)) { if (t - last > 6 * 60_000L) { a.put(org.json.JSONArray().put(s0).put(last + 5 * 60_000L)); s0 = t }; last = t }
+            a.put(org.json.JSONArray().put(s0).put(if (Store(c).lastTs > last) last + 5 * 60_000L else 0L))
+            Store(c).raw.edit().putString(DROPS, a.toString()).apply()
+            ErrorLog.e("Sensor", "drop-out history rebuilt from the log: ${a.length()} in the last 7 days")
+        } catch (_: Exception) { }
+    }
+
+    /** Drop-outs (start, end or 0 if still open) — her phone's own list, or the one her phone sends with its 📱 status. */
+    fun drops(c: Context, days: Int = 30): List<Pair<Long, Long>> {
+        val st = Store(c)
+        val a = try { if (st.isPatient) org.json.JSONArray(st.raw.getString(DROPS, "[]")) else PhoneHealth.status(c)?.optJSONArray("dr") ?: org.json.JSONArray() } catch (_: Exception) { org.json.JSONArray() }
+        val cut = System.currentTimeMillis() - days * DAY
+        return (0 until a.length()).mapNotNull { a.optJSONArray(it) }.map { it.optLong(0) to it.optLong(1) }.filter { it.first > cut }
+    }
+    /** Last 7 days, compact, for the 📱 status sent to the parents. */
+    fun dropsJson(c: Context): org.json.JSONArray = org.json.JSONArray().apply { drops(c, 7).forEach { put(org.json.JSONArray().put(it.first).put(it.second)) } }
+
+    /** 📉 report lines: per day, minutes without readings, time of day, this sensor, and a plain verdict. */
+    fun dropReport(c: Context): List<String> {
+        val d = drops(c, 7); val now = System.currentTimeMillis()
+        val cal = java.util.Calendar.getInstance()
+        fun dayStart(ts: Long): Long { cal.timeInMillis = ts; cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0); return cal.timeInMillis }
+        fun mins(p: Pair<Long, Long>) = (((if (p.second > 0) p.second else now) - p.first) / 60_000L).coerceAtLeast(0)
+        val out = mutableListOf<String>()
+        if (d.isEmpty()) { out += L.s("No drop-outs in the last 7 days ✓"); return out }
+        val today = dayStart(now); val df = SimpleDateFormat("EEE d MMM", Locale.getDefault())
+        val days = (0 until 7).map { today - it * DAY }
+        days.forEach { ds ->
+            val x = d.filter { it.first in ds until ds + DAY }
+            if (x.isNotEmpty() || ds == today) out += (if (ds == today) L.s("Today") else df.format(Date(ds))) + ": " +
+                L.s("{0} drop-outs").replace("{0}", "${x.size}") + (if (x.isNotEmpty()) " · " + L.s("{0} min without readings").replace("{0}", "${x.sumOf { mins(it) }}") else "")
+        }
+        val tod = IntArray(4); d.forEach { cal.timeInMillis = it.first; tod[cal.get(java.util.Calendar.HOUR_OF_DAY) / 6]++ }
+        out += L.s("Time of day") + ": " + listOf("🌙 00–06", "🌅 06–12", "☀️ 12–18", "🌆 18–24").mapIndexed { i, n -> "$n ${tod[i]}" }.joinToString(" · ")
+        current(c)?.let { i -> val n = d.count { it.first >= i.start }; val dd = ((now - i.start) / DAY.toDouble()).coerceAtLeast(0.1)
+            out += L.s("This sensor") + ": " + L.s("{0} drop-outs").replace("{0}", "$n") + " · " + "%.1f".format(Locale.US, n / dd.coerceAtMost(7.0).coerceAtLeast(1.0)) + " " + L.s("per day") }
+        val last2 = d.count { it.first >= today - DAY }
+        val per = d.size / 7.0
+        out += when {
+            last2 >= 10 -> "⚠ " + L.s("Many drop-outs in the last 2 days: the sensor may be weak or loose. Keep the phone close; if it continues, consider replacing the sensor (check with the finger meter).")
+            per >= 3 -> "⚠ " + L.s("Frequent drop-outs this week. Check the phone stays close (also at night) and the sensor is well stuck.")
+            else -> "✓ " + L.s("Drop-outs are occasional.")
+        }
+        return out
+    }
+
     /** Family phone: her sensor reported paused readings recently and nothing newer arrived. */
     fun patientPaused(c: Context): Boolean {
         val st = Store(c); val o = try { org.json.JSONArray(st.raw.getString("sync_netsw", "[]")) } catch (_: Exception) { return false }
@@ -266,7 +344,8 @@ object Sensor {
             (if (h.isNotEmpty()) " Previous sensors: " + h.joinToString("; ") { (s, e, _) ->
                 val d = (e - s) / 3600_000.0 / 24
                 "${fmt(s)} → ${fmt(e)} (${"%.1f".format(Locale.US, d)} days${if (d < i.days - 1) ", ended early" else ""})" } + "." else "") +
-            " Readings in the first 24 h of a sensor can be less accurate.\n"
+            " Readings in the first 24 h of a sensor can be less accurate." +
+            (try { val d = drops(c, 7); if (d.isNotEmpty()) " Signal drop-outs (LibreLink lost the sensor) in the last 7 days: ${d.size}." else "" } catch (_: Exception) { "" }) + "\n"
     }
 
     fun photo(c: Context) = File(c.filesDir, PHOTO)

@@ -66,6 +66,13 @@ object LibreLocal {
         val now = System.currentTimeMillis()
         if (st.raw.getString("ll_last_kind", "") == kind && now - st.raw.getLong("ll_last_ts", 0L) < 2 * 60_000L) return    // same alarm, already sent
         st.raw.edit().putString("ll_last_kind", kind).putLong("ll_last_ts", now).apply()
+        // build 95: LibreLink repeats its signal-loss alarm every 5 min — the family gets ONE note per drop-out (a new one only after a reading arrived)
+        if (kind == "stale") {
+            val open = st.raw.getLong("ll_drop_open", 0L)
+            if (open > 0 && st.lastTs < open) { ErrorLog.e("Relay", "LibreLink signal-loss alarm repeated (same drop-out): not sent again"); return }
+            st.raw.edit().putLong("ll_drop_open", now).apply()
+            Sensor.dropout(c, now)
+        }
         ErrorLog.e("Relay", "LibreLink alarm on the patient's phone: $kind${if (mg > 0) " $mg mg/dL" else ""}")
         Relay.send(c, kind, mg, "LibreLink: " + title.ifBlank { kind }, text.ifBlank { L.s("Alarm on the patient's phone") }, fromLibre = true)
         FamilySync.kick(c)

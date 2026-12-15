@@ -135,6 +135,7 @@ class MonitorService : Service() {
             try { CarbsMissing.maybe(this@MonitorService) } catch (_: Exception) { }
             try { Sensor.check(this@MonitorService) } catch (_: Exception) { }
             try { Sensor.pauseTick(this@MonitorService) } catch (_: Exception) { }
+            if (st.isPatient) try { Sensor.dropTick(this@MonitorService) } catch (_: Exception) { }
             try { BtGuard.maybe(this@MonitorService) } catch (_: Exception) { }
             try { PhoneHealth.maybe(this@MonitorService) } catch (_: Exception) { }
             try { DataPlan.maybe(this@MonitorService) } catch (_: Exception) { }
@@ -271,7 +272,7 @@ class MonitorService : Service() {
             else -> "${adv.title}: ${r!!.mg} ${Libre.trendArrow(r.trend)} mg/dL"
         }
         if (!st.onFor(kind)) { ErrorLog.e("Alert", "$kind ${r?.mg} mg/dL · not shown: line turned off on this phone"); return }
-        ErrorLog.e("Alert", "$kind ${r?.mg} mg/dL · urgent ${if (urgent) "✓" else "✗"} · " + Relay.mode(this))
+        ErrorLog.e("Alert", (if (kind == "stale") "stale (last reading ${r?.mg} mg/dL)" else "$kind ${r?.mg} mg/dL") + " · urgent ${if (urgent) "✓" else "✗"} · " + Relay.mode(this))
         val low = kind == "urgent_low" || kind == "low"
         if (kind != "stale" && st.aiTips && st.onFor("tip")) aiTip(kind, r!!)
         if (urgent) {
