@@ -238,6 +238,10 @@ class MonitorService : Service() {
             nm.cancel(ID_ALERT); if (AlarmPlayer.kind == "stale") AlarmPlayer.dismiss(this, "Stopped automatically (sensor error — notes instead)")
             return
         }
+        if (noSignal && !st.isPatient && r != null && now - r.ts < (st.staleMin.coerceIn(5, 240) + 3) * 60_000L && BtGuard.patientFixing(this)) {
+            if (st.raw.getLong("fix_quiet_log", 0L) < now - 10 * 60_000L) { st.raw.edit().putLong("fix_quiet_log", now).apply(); ErrorLog.e("Alert", "no-signal alarm held (max 3 min): her phone is restarting Bluetooth") }
+            return
+        }
         if (noSignal && Sensor.warmingUp(this)) {
             if (st.raw.getLong("warm_quiet_log", 0L) != Sensor.current(this)?.start) {
                 st.raw.edit().putLong("warm_quiet_log", Sensor.current(this)?.start ?: 0L).apply()

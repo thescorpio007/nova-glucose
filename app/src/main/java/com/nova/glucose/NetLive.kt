@@ -490,7 +490,7 @@ object NetLive {
     fun text(o: JSONObject): String = when (o.optString("to")) {
         "data" -> if (o.optString("why").isNotBlank()) L.s("Wi-Fi '{0}' {1} → switched to mobile data").replace("{0}", o.optString("ssid")).replace("{1}", o.optString("why"))
             else L.s("Wi-Fi '{0}' has no internet → switched to mobile data").replace("{0}", o.optString("ssid"))
-        "btfix" -> L.s("LibreLink lost the sensor for 10 min → Bluetooth restarted and LibreLink reopened")
+        "btfix" -> L.s("LibreLink lost the sensor → Bluetooth restarted and LibreLink reopened")
         "sperr" -> "🩹 " + L.s("Sensor error: readings paused by the sensor — use the meter") + (o.optString("ssid").takeIf { it.isNotBlank() }?.let { " (" + L.s("for {0}").replace("{0}", it) + ")" } ?: "")
         "sperr3h" -> "🩹 " + L.s("Sensor error for 3 h — replace the sensor and contact Abbott")
         "spok" -> "🩹 " + L.s("Sensor readings resumed")
@@ -515,6 +515,7 @@ object NetLive {
         val keep = JSONArray(); for (i in maxOf(0, a.length() - 10) until a.length()) keep.put(a.get(i))
         st.raw.edit().putString("sync_netsw", keep.toString()).apply()
         val kind = if (it.optString("to").startsWith("sp")) "sensor" else "net"
+        if (it.optString("to") == "btfix") { ErrorLog.e("Network", "her phone: " + text(it) + " (no note — build 96)"); return "netsw" }
         if (System.currentTimeMillis() - ts < 30 * 60_000L && st.onFor(kind)) try {
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, kind)) else @Suppress("DEPRECATION") Notification.Builder(c)
             val open = PendingIntent.getActivity(c, NOTE, Intent(c, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

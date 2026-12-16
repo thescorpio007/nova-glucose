@@ -69,9 +69,12 @@ object LibreLocal {
         // build 95: LibreLink repeats its signal-loss alarm every 5 min — the family gets ONE note per drop-out (a new one only after a reading arrived)
         if (kind == "stale") {
             val open = st.raw.getLong("ll_drop_open", 0L)
-            if (open > 0 && st.lastTs < open) { ErrorLog.e("Relay", "LibreLink signal-loss alarm repeated (same drop-out): not sent again"); return }
+            if (open > 0 && st.lastTs < open) { ErrorLog.e("Relay", "LibreLink signal-loss alarm repeated (same drop-out)"); return }
             st.raw.edit().putLong("ll_drop_open", now).apply()
             Sensor.dropout(c, now)
+            // build 96: no note to the parents — Nova restarts Bluetooth now; the urgent no-signal alarm covers drop-outs that don't recover
+            ErrorLog.e("Relay", "LibreLink signal loss on the patient's phone: drop-out started (not sent to the family)")
+            return
         }
         ErrorLog.e("Relay", "LibreLink alarm on the patient's phone: $kind${if (mg > 0) " $mg mg/dL" else ""}")
         Relay.send(c, kind, mg, "LibreLink: " + title.ifBlank { kind }, text.ifBlank { L.s("Alarm on the patient's phone") }, fromLibre = true)

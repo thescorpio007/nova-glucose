@@ -16,10 +16,10 @@ import java.util.Locale
 /**
  * 🔵 Bluetooth for LibreLink (her phone):
  *  1. Bluetooth can't stay off — switched straight back on (device owner); pairing a watch still works.
- *  2. LibreLink "Signal loss" for 10 min while Bluetooth is on → Bluetooth restarted once and LibreLink reopened (at most every 30 min),
- *     parents told.
+ *  2. Build 96: at LibreLink's first "Signal loss" alarm (≈5 min without readings) → Bluetooth restarted and LibreLink reopened at once,
+ *     once per drop-out; still lost 5 min later → a 2nd try. No note to the parents (their phones only hold their alarm up to 3 min).
  *  3. LibreLink kept out of battery saving (ADB) — checked and shown in the 📱 card.
- *  4. Voice once, 10 min after the link is lost: "Keep your phone close to you."
+ *  4. Voice once, only if readings are still missing 3 min after the last restart: "Keep your phone close to you."
  * Nova can't see or boost the sensor ↔ LibreLink link itself (Android doesn't share it); it reacts to LibreLink's own signal-loss alarms.
  */
 object BtGuard {
@@ -61,18 +61,25 @@ object BtGuard {
         val lastStale = r.getLong("ll_last_ts", 0L)
         val active = r.getString("ll_last_kind", "") == "stale" && now - lastStale < 7 * 60_000L && st.lastTs < lastStale && !Sensor.pausedActive(c)
         if (!active) { if (r.getLong("bt_loss_since", 0L) != 0L) r.edit().putLong("bt_loss_since", 0L).putBoolean("bt_voiced", false).apply(); return }
-        val since = r.getLong("bt_loss_since", 0L).takeIf { it > 0 } ?: lastStale.also { r.edit().putLong("bt_loss_since", it).apply() }
-        if (now - since < 10 * 60_000L) return
-        if (!r.getBoolean("bt_voiced", false)) { r.edit().putBoolean("bt_voiced", true).apply(); say(c, L.s("Keep your phone close to you.")) }
-        if (now - r.getLong("bt_fix_last", 0L) < 30 * 60_000L) return
-        r.edit().putLong("bt_fix_last", now).apply()
-        recover(c)
+        val since = r.getLong("bt_loss_since", 0L).takeIf { it > 0 } ?: lastStale.also { r.edit().putLong("bt_loss_since", it).putInt("bt_tries", 0).apply() }
+        val tries = r.getInt("bt_tries", 0); val lastFix = r.getLong("bt_fix_last", 0L)
+        when {
+            tries == 0 -> { r.edit().putInt("bt_tries", 1).putLong("bt_fix_last", now).apply(); recover(c, 1) }
+            tries == 1 && now - lastFix >= 5 * 60_000L -> { r.edit().putInt("bt_tries", 2).putLong("bt_fix_last", now).apply(); recover(c, 2) }
+            tries >= 2 && now - lastFix >= 3 * 60_000L && !r.getBoolean("bt_voiced", false) -> { r.edit().putBoolean("bt_voiced", true).apply(); say(c, L.s("Keep your phone close to you.")) }
+        }
+    }
+    /** Family phone: her phone restarted Bluetooth for this drop-out in the last 8 min and no reading came since → hold the no-signal alarm (max 3 min). */
+    fun patientFixing(c: Context): Boolean {
+        val st = Store(c); val a = try { org.json.JSONArray(st.raw.getString("sync_netsw", "[]")) } catch (_: Exception) { return false }
+        val t = (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("to") == "btfix" }.maxOfOrNull { it.optLong("ts") } ?: return false
+        return System.currentTimeMillis() - t < 8 * 60_000L && st.lastTs < t
     }
 
-    private fun recover(c: Context) {
+    private fun recover(c: Context, n: Int) {
         val st = Store(c)
         val canBt = Net.owner(c) && adapter(c)?.isEnabled == true
-        ErrorLog.e("Network", "LibreLink lost the sensor for 10 min → " + if (canBt) "restarting Bluetooth and reopening LibreLink" else "reopening LibreLink")
+        ErrorLog.e("Network", "LibreLink lost the sensor (${if (n == 1) "1st" else "2nd"} try) → " + if (canBt) "restarting Bluetooth and reopening LibreLink" else "reopening LibreLink")
         val h = Handler(Looper.getMainLooper())
         if (canBt) {
             st.raw.edit().putLong("bt_restarting", System.currentTimeMillis() + 20_000L).apply()
@@ -83,7 +90,7 @@ object BtGuard {
             try { PhoneHealth.libre(c)?.let { p -> c.packageManager.getLaunchIntentForPackage(p)?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }
             catch (e: Exception) { ErrorLog.e("Network", "couldn't reopen LibreLink: ${e.javaClass.simpleName}") }
         }, if (canBt) 9000L else 500L)
-        try { NetLive.event(c, "btfix", "") } catch (_: Exception) { }
+        try { NetLive.event(c, "btfix", "", "$n") } catch (_: Exception) { }
     }
 
     private var tts: TextToSpeech? = null

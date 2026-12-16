@@ -78,11 +78,11 @@ object Sensor {
         }
     }
     fun pausedSince(c: Context) = Store(c).raw.getLong("sensor_rt_pause_start", 0L)
-    /** Her phone: still paused = seen in the last 20 min and no reading arrived since it started. */
+    /** Her phone: still paused = no reading arrived since it started (build 96: no longer ends after 20 min without the message; max 6 h after last seen). */
     fun pausedActive(c: Context): Boolean {
         val st = Store(c); val r = st.raw; val now = System.currentTimeMillis()
         val s = r.getLong("sensor_rt_pause_start", 0L)
-        return s > 0 && r.getBoolean("sensor_rt_pause_on", false) && now - r.getLong("sensor_rt_pause_seen", 0L) < 20 * 60_000L && st.lastTs < s
+        return s > 0 && r.getBoolean("sensor_rt_pause_on", false) && now - r.getLong("sensor_rt_pause_seen", 0L) < 6 * 3600_000L && st.lastTs < s
     }
     /** Every minute (her phone): reminders every 30 min, "replace the sensor" after 3 h, "resumed" when readings come back. */
     fun pauseTick(c: Context) {
