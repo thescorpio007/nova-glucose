@@ -135,6 +135,27 @@ object L {
 
 /** AlertDialog.Builder that shows its texts in the app language. */
 class Tr {
+    companion object {
+        /** Build 97 — confirmation popup where Cancel is the default: Cancel is the big coloured button, tapping outside cancels,
+         *  and the action button stays greyed out for 2 s so a double tap can't confirm. */
+        fun confirm(c: Context, title: String, msg: String, action: String, onYes: () -> Unit): AlertDialog {
+            val d = Builder(c).setTitle(title).setMessage(msg)
+                .setNegativeButton(L.s("Cancel"), null)
+                .setPositiveButton(action) { _, _ -> onYes() }.create()
+            d.setCanceledOnTouchOutside(true)
+            d.setOnShowListener {
+                d.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
+                    setTextColor(android.graphics.Color.WHITE); setBackgroundColor(Ui.ACCENT)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD); isFocusableInTouchMode = true; requestFocus()
+                }
+                d.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                    setTextColor(Ui.MUTED); isEnabled = false; alpha = 0.4f
+                    postDelayed({ isEnabled = true; alpha = 1f }, 2000)
+                }
+            }
+            d.show(); return d
+        }
+    }
     class Builder(c: Context) : AlertDialog.Builder(c) {
         override fun create(): AlertDialog {
             val d = super.create()

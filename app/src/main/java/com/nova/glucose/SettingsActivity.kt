@@ -1794,6 +1794,9 @@ class SettingsActivity : BaseActivity() {
         }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
     }
 
+    private var sensorModelE: EditText? = null
+    private var sensorDaysE: EditText? = null
+
     private fun renderSensor() {
         val b = sensorBox; b.removeAllViews()
         val i = Sensor.current(this)
@@ -1814,7 +1817,8 @@ class SettingsActivity : BaseActivity() {
         wr.addView(Ui.button(this, "✓") {
             val m = we.text.toString().toIntOrNull()
             if (m == null || m !in 0..180) { Ui.toast(this, "0–180 min"); return@button }
-            Sensor.setWarm(this, m); Ui.toast(this, "Saved"); renderSensor()
+            Tr.confirm(this, "🩹 " + L.s("Warm-up pause after a new sensor (min)"), L.s("No-signal alarms stay paused for {0} min after a new sensor (until the first reading).").replace("{0}", "$m"), L.s("Save")) {
+                Sensor.setWarm(this, m); Ui.toast(this, "Saved"); renderSensor() }
         })
         b.addView(wr, Ui.lp(top = Ui.dp(this, 8)))
         val ph = Sensor.photo(this)
@@ -1832,12 +1836,16 @@ class SettingsActivity : BaseActivity() {
         val mr = Ui.row(this).apply { gravity = android.view.Gravity.BOTTOM }
         val me = Ui.input(this, L.s("Model, e.g. FreeStyle Libre 2 Plus"), multi = false).apply { setText(Sensor.model(context)) }
         val de = Ui.input(this, L.s("days"), multi = false).apply { setText("${Sensor.days(context)}"); inputType = InputType.TYPE_CLASS_NUMBER }
-        mr.addView(me, Ui.lp(0, weight = 3f, end = Ui.dp(this, 6))); mr.addView(de, Ui.lp(0, weight = 1f))
+        mr.addView(me, Ui.lp(0, weight = 3f, end = Ui.dp(this, 6))); mr.addView(de, Ui.lp(0, weight = 1f)); sensorModelE = me; sensorDaysE = de
         b.addView(mr, Ui.lp(top = Ui.dp(this, 8)))
         b.addView(Ui.button(this, L.s("💾 Save model and life span")) {
             val d = de.text.toString().toIntOrNull()
             if (d == null || d !in 1..30) { Ui.toast(this, "Life span: 1–30 days"); return@button }
-            Sensor.setModel(this, me.text.toString(), d); Ui.toast(this, "Saved"); renderSensor()
+            val i0 = Sensor.current(this)
+            Tr.confirm(this, "🩹 " + L.s("Save model and life span?"),
+                (me.text.toString().ifBlank { L.s("Model not set") }) + " · " + L.s("{0} days").replace("{0}", "$d") +
+                    (i0?.let { "\n" + L.s("Ends: {0} ({1} days)").replace("{0}", Sensor.fmt(it.start + d * 24 * 3600_000L)).replace("{1}", "$d") + "\n\n" + L.s("Reminders will count from this start.") } ?: ""),
+                L.s("Save")) { Sensor.setModel(this, me.text.toString(), d); Ui.toast(this, "Saved"); renderSensor() }
         }, Ui.lp(top = Ui.dp(this, 6)))
         val r2 = Ui.row(this)
         r2.addView(Ui.button(this, L.s("🕐 Correct start")) { pickDateTime(i?.start ?: System.currentTimeMillis()) { t -> confirmSensorDialog(t) { Sensor.correctStart(this, t) } } }, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6)))
@@ -1895,8 +1903,8 @@ class SettingsActivity : BaseActivity() {
                     if (o == null || m.isBlank() || m.equals("unknown", true)) { sensorMsg.setTextColor(Ui.WARN); sensorMsg.text = L.s("Couldn't read the model — type it below.") }
                     else {
                         val d = Sensor.knownDays(m) ?: o.optInt("days", 14).takeIf { it in 1..30 } ?: 14
-                        Sensor.setModel(this, m, d); renderSensor()
-                        sensorMsg.setTextColor(Ui.GOOD); sensorMsg.text = "✓ " + L.s("Read from photo: {0} · {1} days — please check it's right.").replace("{0}", m).replace("{1}", "$d")
+                        sensorModelE?.setText(m); sensorDaysE?.setText("$d")
+                        sensorMsg.setTextColor(Ui.GOOD); sensorMsg.text = "✓ " + L.s("Read from photo: {0} · {1} days — check it, then press 💾 Save.").replace("{0}", m).replace("{1}", "$d")
                     }
                 }.onFailure { sensorMsg.setTextColor(Ui.BAD); sensorMsg.text = it.message }
             }
@@ -1930,7 +1938,7 @@ class SettingsActivity : BaseActivity() {
             val r = Ui.row(this)
             if (!daily) r.addView(Ui.button(this, L.s("Renewed ✓…"), true) { confirmRenewDialog() }, Ui.lp(0, weight = 1f, end = Ui.dp(this, 6)))
             r.addView(Ui.button(this, L.s("🗑 Remove plan")) {
-                Tr.Builder(this).setMessage(L.s("Remove this phone's data plan?")).setPositiveButton(L.s("Remove")) { _, _ -> DataPlan.clear(this); renderPlan() }.setNegativeButton(L.s("Cancel"), null).show()
+                Tr.confirm(this, "🗑 " + L.s("Remove plan"), L.s("Remove this phone's data plan?"), L.s("Remove")) { DataPlan.clear(this); renderPlan() }
             }, Ui.lp(0, weight = 1f))
             b.addView(r, Ui.lp(top = Ui.dp(this, 8)))
             // 🛡 reserve (her phone)
@@ -1945,7 +1953,8 @@ class SettingsActivity : BaseActivity() {
                     top.forEach { (pk, mb) ->
                         val ok = pk in allow
                         b.addView(Ui.button(this, (if (ok) "✓ " + L.s("never paused") else "⏸ " + L.s("can be paused")) + " · " + DataPlan.label(this, pk) + " · " + "%.0f MB".format(java.util.Locale.US, mb)) {
-                            DataPlan.setAllow(this, pk, !ok); renderPlan() }, Ui.lp(top = Ui.dp(this, 3)))
+                            Tr.confirm(this, "📊 " + DataPlan.label(this, pk), if (ok) L.s("Allow the data reserve to pause this app on mobile data?") else L.s("Never pause this app, even when the data reserve is reached?"), L.s("Yes")) {
+                                DataPlan.setAllow(this, pk, !ok); renderPlan() } }, Ui.lp(top = Ui.dp(this, 3)))
                     }
                 }
             }
@@ -2008,9 +2017,14 @@ class SettingsActivity : BaseActivity() {
             if (mode == "days" && d !in 1..400) { Ui.toast(this, "Days: 1–400"); return@button }
             if (mode == "end" && endTs <= startTs) { Ui.toast(this, "The end must be after the renewal date"); return@button }
             if (mode == "daily" && (gbE.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0) <= 0) { Ui.toast(this, L.s("Enter the data per day (GB)")); return@button }
-            DataPlan.set(this, if (mode == "daily") (if (DataPlan.on(this)) DataPlan.start(this) else System.currentTimeMillis()) else startTs, mode, d, endTs, gbE.text.toString(), noteE.text.toString())
-            DataPlan.setExtra(this, renewMin, w1E.text.toString().toIntOrNull() ?: 80, w2E.text.toString().toIntOrNull() ?: 95, resE.text.toString().toIntOrNull() ?: 150)
-            Ui.toast(this, "Saved"); renderPlan()
+            val w1 = w1E.text.toString().toIntOrNull() ?: 80; val w2 = w2E.text.toString().toIntOrNull() ?: 95; val res = resE.text.toString().toIntOrNull() ?: 150
+            val sum = (if (mode == "daily") L.s("Daily") + " · " + gbE.text.toString() + " GB · " + L.s("Renews every day at") + " " + DataPlan.hm(renewMin)
+                else (when (mode) { "monthly" -> L.s("Monthly"); "days" -> L.s("Days") + " · $d"; else -> L.s("End date") + " · " + DataPlan.fmtDay(endTs) }) + " · " + gbE.text.toString() + " GB") +
+                "\n" + L.s("Warnings (% of the plan used)") + ": $w1% · $w2%" + "\n" + L.s("Data reserve") + ": $res MB" + (noteE.text.toString().takeIf { it.isNotBlank() }?.let { "\n$it" } ?: "")
+            Tr.confirm(this, "💾 " + L.s("Save data plan") + "?", sum, L.s("Save")) {
+                DataPlan.set(this, if (mode == "daily") (if (DataPlan.on(this)) DataPlan.start(this) else System.currentTimeMillis()) else startTs, mode, d, endTs, gbE.text.toString(), noteE.text.toString())
+                DataPlan.setExtra(this, renewMin, w1, w2, res)
+                Ui.toast(this, "Saved"); renderPlan() }
         }, Ui.lp(top = Ui.dp(this, 8)))
         showMode()
 
@@ -2028,10 +2042,9 @@ class SettingsActivity : BaseActivity() {
     /** "Renewed ✓…" — only after this popup is confirmed. */
     private fun confirmRenewDialog() {
         val (ns, ne) = DataPlan.preview(this)
-        Tr.Builder(this).setTitle("📊 " + L.s("Mark the plan as renewed?"))
-            .setMessage(L.s("Only if you have really renewed it.") + "\n\n" + L.s("New period: {0} → {1}").replace("{0}", DataPlan.fmtDay(ns)).replace("{1}", DataPlan.fmtDay(ne)) + "\n" + L.s("The usage counter restarts from 0."))
-            .setNegativeButton(L.s("Cancel"), null)
-            .setPositiveButton(L.s("Yes, renewed")) { _, _ -> DataPlan.renewed(this); renderPlan(); Ui.toast(this, "Saved") }.show()
+        Tr.confirm(this, "📊 " + L.s("Mark the plan as renewed?"),
+            L.s("Only if you have really renewed it.") + "\n\n" + L.s("New period: {0} → {1}").replace("{0}", DataPlan.fmtDay(ns)).replace("{1}", DataPlan.fmtDay(ne)) + "\n" + L.s("The usage counter restarts from 0."),
+            L.s("Yes, renewed")) { DataPlan.renewed(this); renderPlan(); Ui.toast(this, "Saved") }
     }
 
     /** 🩹 New sensor — only after this popup is confirmed. */
@@ -2039,11 +2052,9 @@ class SettingsActivity : BaseActivity() {
         val i = Sensor.current(this)
         val s0 = start ?: i?.start ?: return
         val days = Sensor.days(this)
-        Tr.Builder(this).setTitle("🩹 " + L.s("Confirm new sensor?"))
-            .setMessage(L.s("Started: {0}").replace("{0}", Sensor.fmt(s0)) + "\n" + L.s("Ends: {0} ({1} days)").replace("{0}", Sensor.fmt(s0 + days * 24 * 3600_000L)).replace("{1}", "$days") +
-                "\n\n" + L.s("Reminders will count from this start."))
-            .setNegativeButton(L.s("Cancel"), null)
-            .setPositiveButton(L.s("Yes, new sensor")) { _, _ -> then(); renderSensor() }.show()
+        Tr.confirm(this, "🩹 " + L.s("Confirm new sensor?"),
+            L.s("Started: {0}").replace("{0}", Sensor.fmt(s0)) + "\n" + L.s("Ends: {0} ({1} days)").replace("{0}", Sensor.fmt(s0 + days * 24 * 3600_000L)).replace("{1}", "$days") +
+                "\n\n" + L.s("Reminders will count from this start."), L.s("Yes, new sensor")) { then(); renderSensor() }
     }
 
     /** 🔌 Test connector: Claude tests Nova on this phone through your private GitHub repository (test tools only). */
