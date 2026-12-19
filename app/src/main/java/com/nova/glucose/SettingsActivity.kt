@@ -94,7 +94,7 @@ class SettingsActivity : BaseActivity() {
     }
 
     private fun editBasal(ch: BasalChanges.Chg?) {
-        val cal = java.util.Calendar.getInstance().apply { if (ch != null) timeInMillis = ch.ts else { set(java.util.Calendar.HOUR_OF_DAY, 20); set(java.util.Calendar.MINUTE, 30) } }
+        val cal = java.util.Calendar.getInstance().apply { if (ch != null) timeInMillis = ch.ts else { /* build 98: a new change starts at the exact current time */ set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) } }
         val df = java.text.SimpleDateFormat("EEE d MMM yyyy · HH:mm", L.loc())
         val root = Ui.col(this, 18)
         lateinit var dateB: TextView

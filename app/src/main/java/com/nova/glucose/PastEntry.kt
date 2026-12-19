@@ -17,7 +17,7 @@ import java.util.Locale
 object PastEntry {
     fun show(a: Activity, done: () -> Unit) {
         val st = Store(a)
-        val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, -30); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+        val cal = Calendar.getInstance().apply { set(Calendar.SECOND, 0)  /* build 98: starts at the exact current time */; set(Calendar.MILLISECOND, 0) }
         var kind = "rapid"
         val root = Ui.col(a, 18)
         val chips = Ui.row(a)
