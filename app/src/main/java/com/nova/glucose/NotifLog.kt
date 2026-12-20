@@ -142,7 +142,7 @@ object NotifLog {
     } catch (_: Exception) { false }
 
     // ------------------------------------------------------------------ the popup
-    fun show(a: Activity, onClose: () -> Unit = {}, hlId: Int = Int.MIN_VALUE, target: String? = null) {
+    fun show(a: Activity, hlId: Int = Int.MIN_VALUE, target: String? = null, onClose: () -> Unit = {}) {
         val all = all(a).sortedByDescending { it.ts }
         Store(a).raw.edit().putLong("nlog_seen", System.currentTimeMillis()).apply()
         val root = Ui.col(a).apply { setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 8)) }

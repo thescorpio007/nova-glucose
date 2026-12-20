@@ -178,7 +178,7 @@ class MainActivity : BaseActivity() {
         if (i?.getBooleanExtra("open_bell", false) != true) return
         val id = i.getIntExtra("bell_id", Int.MIN_VALUE); val t = i.getStringExtra("bell_target")
         i.removeExtra("open_bell")
-        ui.post { try { NotifLog.show(this, { renderBell() }, id, t); renderBell() } catch (_: Exception) { } }
+        ui.post { try { NotifLog.show(this, id, t) { renderBell() }; renderBell() } catch (_: Exception) { } }
     }
 
     override fun onResume() {
