@@ -244,8 +244,7 @@ object DataPlan {
         if (!Store(c).onFor("plan")) return
         try {
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "plan")) else @Suppress("DEPRECATION") Notification.Builder(c)
-            val open = PendingIntent.getActivity(c, NOTE, Intent(c, SettingsActivity::class.java).putExtra("section", "plan").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val open = NotifLog.open(c, NOTE, Intent(c, SettingsActivity::class.java).putExtra("section", "plan"))
             val text = body ?: note(c).ifBlank { L.s("Renew it, then tap Renewed ✓ in Settings.") }
             c.getSystemService(NotificationManager::class.java)?.notifyLog(NOTE, b.setSmallIcon(c.applicationInfo.icon).setContentTitle("📶 $title")
                 .setContentText(text).setAutoCancel(true).setContentIntent(open).build())

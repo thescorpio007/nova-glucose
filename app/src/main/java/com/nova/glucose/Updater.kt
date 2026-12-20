@@ -140,7 +140,7 @@ object Updater {
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "update")) else @Suppress("DEPRECATION") Notification.Builder(c)
             nm.notifyLog(NOTE_ID + 2, b.setSmallIcon(c.applicationInfo.icon).setContentTitle(L.s("📲 Update from your family"))
                 .setContentText(L.s("{0} asked to install {1} build {2}.").replace("{0}", by).replace("{1}", APP).replace("{2}", "%02d".format(build)))
-                .setContentIntent(pi).setFullScreenIntent(pi, true).setAutoCancel(true).build())
+                .setContentIntent(NotifLog.open(c, NOTE_ID + 2, i)).setFullScreenIntent(pi, true).setAutoCancel(true).build())
             if (Build.VERSION.SDK_INT < 29 || android.provider.Settings.canDrawOverlays(c)) c.startActivity(i)
             Sounds.after(c, "update")
         } catch (_: Exception) { }
@@ -357,7 +357,7 @@ object Updater {
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, ch) else @Suppress("DEPRECATION") Notification.Builder(c)
             nm.notifyLog(NOTE_ID, b.setSmallIcon(c.applicationInfo.icon).setContentTitle("$APP build %02d is ready".format(build))
                 .setContentText("Downloaded and verified (signature, SHA-256, same key). Tap to install.")
-                .setContentIntent(pi).setAutoCancel(true).build())
+                .setContentIntent(NotifLog.open(c, NOTE_ID, Intent(c, UpdateActivity::class.java))).setAutoCancel(true).build())
             Sounds.after(c, "update")
         } catch (_: Exception) { }
     }

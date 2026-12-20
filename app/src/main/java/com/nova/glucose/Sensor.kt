@@ -56,7 +56,7 @@ object Sensor {
         if (!st.onFor("sensor")) return
         try {
             c.getSystemService(NotificationManager::class.java)?.notifyLog(NOTE + 3, builder(c).setSmallIcon(c.applicationInfo.icon)
-                .setContentTitle("🩹 " + title.ifBlank { L.s("Sensor") }).setContentText(text).setAutoCancel(true).setContentIntent(openSettings(c, NOTE + 3)).build())
+                .setContentTitle("🩹 " + title.ifBlank { L.s("Sensor") }).setContentText(text).setAutoCancel(true).setContentIntent(NotifLog.open(c, NOTE, sensorIntent(c))).build())
             Sounds.after(c, "sensor")
         } catch (_: Exception) { }
     }
@@ -255,6 +255,7 @@ object Sensor {
     fun fmt(ts: Long): String = tf.format(Date(ts))
 
     private fun builder(c: Context) = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "sensor")) else @Suppress("DEPRECATION") Notification.Builder(c)
+    private fun sensorIntent(c: Context) = Intent(c, SettingsActivity::class.java).putExtra("section", "sensor")
     private fun openSettings(c: Context, rc: Int) = PendingIntent.getActivity(c, rc, Intent(c, SettingsActivity::class.java).putExtra("section", "sensor")
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
@@ -268,7 +269,7 @@ object Sensor {
             val end = start + days(c) * DAY
             val text = L.s("Started {0} · ends {1}. Confirm, or correct the time.").replace("{0}", fmt(start)).replace("{1}", fmt(end))
             nm.notifyLog(NOTE_NEW, builder(c).setSmallIcon(c.applicationInfo.icon).setContentTitle("🩹 " + L.s("New sensor detected"))
-                .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(openSettings(c, NOTE_NEW + 1))
+                .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(NotifLog.open(c, NOTE_NEW, sensorIntent(c).putExtra("confirm_sensor", true)))
                 .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Confirm ✓"), ok).build())
                 .addAction(@Suppress("DEPRECATION") Notification.Action.Builder(0, L.s("Correct"), openSettings(c, NOTE_NEW + 2)).build()).build())
             Sounds.after(c, "sensor")
@@ -323,7 +324,7 @@ object Sensor {
         val text = (i.model.ifBlank { L.s("Sensor") }) + " · " + L.s("ends {0}").replace("{0}", fmt(i.end)) + " · " + L.s("prepare a new sensor")
         try {
             c.getSystemService(NotificationManager::class.java)?.notifyLog(NOTE, builder(c).setSmallIcon(c.applicationInfo.icon)
-                .setContentTitle(title).setContentText(text).setAutoCancel(true).setContentIntent(openSettings(c, NOTE)).build())
+                .setContentTitle(title).setContentText(text).setAutoCancel(true).setContentIntent(NotifLog.open(c, NOTE, sensorIntent(c))).build())
             Sounds.after(c, "sensor")
             ErrorLog.e("Alert", "sensor reminder: ${last.first}")
         } catch (_: Exception) { }

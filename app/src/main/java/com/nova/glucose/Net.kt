@@ -145,7 +145,7 @@ object Net {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "net")) else @Suppress("DEPRECATION") Notification.Builder(c)
         val n = b.setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle(L.s("📵 Connection off") + ": " + names(p))
             .setContentText((if ("internet" in p) L.s("Nova Glucose can't read the glucose or send it to the family.") else L.s("The sensor or the watch may stop sending readings.")) + if (minutes > 0) " ($minutes min)" else "")
-            .setContentIntent(pi).setFullScreenIntent(pi, true).setAutoCancel(true).build()
+            .setContentIntent(NotifLog.open(c, 7972, i)).setFullScreenIntent(pi, true).setAutoCancel(true).build()
         (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notifyLog(NOTE, n)
         if (Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(c)) try { c.startActivity(i) } catch (_: Exception) { }
         Sounds.after(c, "net")

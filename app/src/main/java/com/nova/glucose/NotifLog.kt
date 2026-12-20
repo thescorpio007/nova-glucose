@@ -35,6 +35,16 @@ object NotifLog {
 
     private fun file(c: Context) = File(c.filesDir, FILE)
 
+    /** Build 100: tapping a notification that isn't about her glucose opens the 🔔 window on the main page, the tapped one highlighted
+     *  at the top, with an "Open" button to [target] when there is a page to act on. */
+    fun open(c: Context, id: Int, target: Intent?): android.app.PendingIntent {
+        val i = Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra("open_bell", true).putExtra("bell_id", id)
+        target?.let { i.putExtra("bell_target", it.toUri(Intent.URI_INTENT_SCHEME)) }
+        return android.app.PendingIntent.getActivity(c, 60000 + (id and 0xFFFF), i,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+    }
+
     fun all(c: Context): MutableList<E> = synchronized(lock) {
         val a = try { JSONArray(file(c).takeIf { it.exists() }?.readText() ?: "[]") } catch (_: Exception) { JSONArray() }
         val cut = System.currentTimeMillis() - KEEP
@@ -132,7 +142,7 @@ object NotifLog {
     } catch (_: Exception) { false }
 
     // ------------------------------------------------------------------ the popup
-    fun show(a: Activity, onClose: () -> Unit = {}) {
+    fun show(a: Activity, onClose: () -> Unit = {}, hlId: Int = Int.MIN_VALUE, target: String? = null) {
         val all = all(a).sortedByDescending { it.ts }
         Store(a).raw.edit().putLong("nlog_seen", System.currentTimeMillis()).apply()
         val root = Ui.col(a).apply { setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 8)) }
@@ -141,6 +151,21 @@ object NotifLog {
         val chips = android.widget.HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false }
         val chipRow = Ui.row(a); chips.addView(chipRow)
         root.addView(chips, Ui.lp(top = Ui.dp(a, 8)))
+        // build 100: the notification just tapped, highlighted at the top
+        all.firstOrNull { it.id == hlId }?.let { e ->
+            val tfx = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+            val hc = Ui.col(a).apply {
+                background = android.graphics.drawable.GradientDrawable().apply { setColor(Ui.CARD); cornerRadius = Ui.dp(a, 10).toFloat(); setStroke(Ui.dp(a, 2), Ui.ACCENT) }
+                setPadding(Ui.dp(a, 10), Ui.dp(a, 7), Ui.dp(a, 10), Ui.dp(a, 8))
+            }
+            hc.addView(Ui.text(a, "👆 " + L.s("You tapped"), 11f, Ui.ACCENT, true))
+            hc.addView(Ui.text(a, tfx.format(Date(e.ts)) + "  " + e.title, 13f, Ui.TEXT, true))
+            if (e.text.isNotBlank()) hc.addView(Ui.text(a, e.text, 12f, Ui.TEXT))
+            if (!target.isNullOrBlank()) hc.addView(Ui.button(a, "↗ " + L.s("Open"), true) {
+                try { a.startActivity(Intent.parseUri(target, Intent.URI_INTENT_SCHEME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { Ui.toast(a, L.s("Couldn't open it")) }
+            }, Ui.lp(top = Ui.dp(a, 6)))
+            root.addView(hc, Ui.lp(top = Ui.dp(a, 8)))
+        }
         val list = Ui.col(a)
         val sv = ScrollView(a).apply { addView(list) }
         root.addView(sv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))

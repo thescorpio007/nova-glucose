@@ -518,7 +518,7 @@ object NetLive {
         if (it.optString("to") == "btfix") { ErrorLog.e("Network", "her phone: " + text(it) + " (no note — build 96)"); return "netsw" }
         if (System.currentTimeMillis() - ts < 30 * 60_000L && st.onFor(kind)) try {
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, kind)) else @Suppress("DEPRECATION") Notification.Builder(c)
-            val open = PendingIntent.getActivity(c, NOTE, Intent(c, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val open = NotifLog.open(c, NOTE, Intent(c, SettingsActivity::class.java).putExtra("section", if (kind == "sensor") "sensor" else "net"))
             c.getSystemService(NotificationManager::class.java)?.notifyLog(NOTE, b.setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle((if (kind == "sensor") "" else "📶 ") + L.s("Her phone") + ": " + text(it)).setAutoCancel(true).setContentIntent(open).build())
             Sounds.after(c, kind)

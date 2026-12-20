@@ -111,7 +111,7 @@ object Bell {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CH) else @Suppress("DEPRECATION") Notification.Builder(c)
         val n = b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title(e))
             .setContentText(L.s("Rang at {0} · tap to answer").replace("{0}", rang))
-            .setCategory(Notification.CATEGORY_CALL).setContentIntent(pi).setFullScreenIntent(pi, true).setOngoing(true).build()
+            .setCategory(Notification.CATEGORY_CALL).setContentIntent(NotifLog.open(c, NOTE, i)).setFullScreenIntent(pi, true).setOngoing(true).build()
         try { c.getSystemService(NotificationManager::class.java).notifyLog(NOTE, n) } catch (_: Exception) { }
         if (Build.VERSION.SDK_INT < 29 || android.provider.Settings.canDrawOverlays(c)) try { c.startActivity(i) } catch (_: Exception) { }
         when {

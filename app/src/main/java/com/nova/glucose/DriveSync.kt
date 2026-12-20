@@ -285,7 +285,7 @@ object DriveSync {
     private fun reconnectNote(c: Context) {
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("drive", "Google Drive backup", NotificationManager.IMPORTANCE_DEFAULT))
-        val pi = PendingIntent.getActivity(c, 61, Intent(c, SettingsActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val pi = NotifLog.open(c, 6, Intent(c, SettingsActivity::class.java))
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, "drive") else @Suppress("DEPRECATION") Notification.Builder(c)
         nm.notifyLog(6, b.setSmallIcon(android.R.drawable.stat_notify_sync_noanim).setContentTitle("Google Drive backup paused")
             .setContentText("Open Settings › Google Drive backup and tap Connect.").setContentIntent(pi).setAutoCancel(true).build())

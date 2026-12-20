@@ -89,7 +89,7 @@ Warm and encouraging, honest about problems. "•" bullets under headings.
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "weekly")) else @Suppress("DEPRECATION") Notification.Builder(c)
             nm.notifyLog(NOTE, b.setSmallIcon(c.applicationInfo.icon).setContentTitle("📈 " + L.s("Weekly progress summary"))
                 .setContentText(line.ifBlank { L.s("Tap to read it and talk with Nova AI.") }).setStyle(Notification.BigTextStyle().bigText(line))
-                .setContentIntent(pi).setAutoCancel(true).build())
+                .setContentIntent(NotifLog.open(c, NOTE, i)).setAutoCancel(true).build())
             Sounds.after(c, "weekly")
         } catch (_: Exception) { }
     }

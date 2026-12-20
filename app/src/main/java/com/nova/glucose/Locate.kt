@@ -183,8 +183,7 @@ object Locate {
             val title = (if (auto) "🚨 " else "📍 ") + L.s("{0}'s position").replace("{0}", e.optString("by")) + " · " + hm.format(java.util.Date(e.optLong(if (has) "fix" else "u")))
             val text = if (!has) L.s("No position available (GPS / internet)") + " · 🔋 ${e.optInt("batt")}%"
                 else "± ${e.optInt("acc")} m · 🔋 ${e.optInt("batt")}%" + if (auto) " · " + L.s("sent automatically") + ": " + e.optString("why") else ""
-            val open = PendingIntent.getActivity(c, NOTE, if (has) Intent(Intent.ACTION_VIEW, Uri.parse(mapsUrl(e))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                else Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val open = NotifLog.open(c, NOTE, if (has) Intent(Intent.ACTION_VIEW, Uri.parse(mapsUrl(e))) else null)
             val kind = if (auto) "bell" else "msg"
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, kind)) else @Suppress("DEPRECATION") Notification.Builder(c)
             c.getSystemService(NotificationManager::class.java).notifyLog(NOTE, b.setSmallIcon(android.R.drawable.ic_dialog_map).setContentTitle(title).setContentText(text)

@@ -21,8 +21,7 @@ object CarbsMissing {
         if (Db.get(c).meals(20).any { it.known && kotlin.math.abs(it.ts - m.ts) < 45 * 60_000L }) return   // carbs were added on another entry
         try {
             val nm = c.getSystemService(NotificationManager::class.java) ?: return
-            val open = PendingIntent.getActivity(c, NOTE, Intent(c, LogbookActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val open = NotifLog.open(c, NOTE, Intent(c, LogbookActivity::class.java))
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "carbs")) else @Suppress("DEPRECATION") Notification.Builder(c)
             val t = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(m.ts))
             nm.notifyLog(NOTE, b.setSmallIcon(c.applicationInfo.icon)

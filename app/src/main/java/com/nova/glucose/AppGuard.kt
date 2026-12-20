@@ -129,7 +129,7 @@ object AppGuard {
         val title = "🛡 " + L.s("{0} is {1} on the patient's phone").replace("{0}", name).replace("{1}", stateText(s))
         val text = L.s("Readings, alarms or watch data may stop. Open the patient's phone and turn it back on.")
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, Sounds.channel(c, "apps")) else @Suppress("DEPRECATION") Notification.Builder(c)
-        val open = PendingIntent.getActivity(c, 7982, Intent(c, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        val open = NotifLog.open(c, NOTE + (name.hashCode() and 0xff), Intent(c, SettingsActivity::class.java))
         val n = b.setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(open).build()
         (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notifyLog(NOTE + (name.hashCode() and 0xff), n)

@@ -77,7 +77,7 @@ object Guard {
         if (!Store(c).onFor("guard")) return
         val ch = Sounds.channel(c, "guard")
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, ch) else @Suppress("DEPRECATION") Notification.Builder(c)
-        val open = PendingIntent.getActivity(c, 7802, Intent(c, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        val open = NotifLog.open(c, ID_NOTE, Intent(c, SettingsActivity::class.java))
         val n = b.setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(open).build()
         (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notifyLog(ID_NOTE, n)

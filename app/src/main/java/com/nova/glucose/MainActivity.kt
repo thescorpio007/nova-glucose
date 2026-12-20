@@ -169,6 +169,16 @@ class MainActivity : BaseActivity() {
         if (intent?.getBooleanExtra("demounk", false) == true)
             Db.get(this).meals(50).firstOrNull { !it.known }?.let { m -> window.decorView.postDelayed({ EditEntry.open(this, null, m.id) { } }, 1200) }
         askPermissions()
+        openBellFrom(intent)
+    }
+
+    // build 100: a tapped notification (not about her glucose) opens the 🔔 window
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); openBellFrom(intent) }
+    private fun openBellFrom(i: Intent?) {
+        if (i?.getBooleanExtra("open_bell", false) != true) return
+        val id = i.getIntExtra("bell_id", Int.MIN_VALUE); val t = i.getStringExtra("bell_target")
+        i.removeExtra("open_bell")
+        ui.post { try { NotifLog.show(this, { renderBell() }, id, t); renderBell() } catch (_: Exception) { } }
     }
 
     override fun onResume() {

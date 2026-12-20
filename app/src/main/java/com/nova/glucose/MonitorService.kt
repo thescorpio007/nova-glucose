@@ -49,7 +49,7 @@ class MonitorService : Service() {
         fun signedOutNote(c: Context) {
             try {
                 channels(c)
-                val pi = PendingIntent.getActivity(c, 77, Intent(c, SettingsActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val pi = NotifLog.open(c, ID_SIGNED_OUT, Intent(c, SettingsActivity::class.java))
                 val n = android.app.Notification.Builder(c, Sounds.channel(c, "other"))
                     .setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("⚠ " + L.s("Not signed in — no readings, no alarms on this phone"))
                     .setContentText(L.s("Tap to sign in to LibreLinkUp again.")).setOngoing(true).setContentIntent(pi).build()
@@ -214,7 +214,7 @@ class MonitorService : Service() {
             nm.notifyLog(ID_TIP, b.setSmallIcon(android.R.drawable.ic_menu_info_details)
                 .setContentTitle(L.s("✦ AI tip · ${r.mg} ${Libre.trendArrow(r.trend)} mg/dL"))
                 .setContentText(tip).setStyle(Notification.BigTextStyle().bigText(tip + L.s("\nAI tip — food only, not medical advice.")))
-                .setAutoCancel(true).setContentIntent(openApp()).setLocalOnly(!st.watchAlerts).build())
+                .setAutoCancel(true).setContentIntent(NotifLog.open(app, ID_TIP, null)).setLocalOnly(!st.watchAlerts).build())
         }.start()
     }
 
