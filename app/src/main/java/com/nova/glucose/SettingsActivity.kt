@@ -698,9 +698,20 @@ class SettingsActivity : BaseActivity() {
             setPadding(0, Ui.dp(context, 10), 0, 0) })
         lluVersion = Ui.input(this, Libre.DEFAULT_VERSION, multi = false).apply { setText(st.appVersion) }
         ab.addView(lluVersion, Ui.lp(top = Ui.dp(this, 6)))
-        ab.addView(Ui.button(this, "Sign out of LibreLinkUp") {
-            st.password = ""; st.token = ""; st.patientId = ""; st.patientName = ""; st.lastTs = 0
-            MonitorService.stop(this); pw.setText(""); loginStatus.text = "Signed out"
+        // build 99: sign-out only after a popup where No is the default; on her phone also the parent PIN (hidden if no PIN is set)
+        fun signOut() {
+            Tr.confirm(this, "⚠ " + L.s("Sign out of LibreLinkUp?"),
+                L.s("This phone will stop receiving readings and alarms.") + "\n\n" + L.s("You will need the password to sign in again."),
+                L.s("Yes, sign out"), L.s("No")) {
+                st.password = ""; st.token = ""; st.patientId = ""; st.patientName = ""; st.lastTs = 0
+                st.raw.edit().putLong("signed_out_at", System.currentTimeMillis()).apply()
+                MonitorService.stop(this); pw.setText(""); loginStatus.text = "Signed out"
+                MonitorService.signedOutNote(this)
+                ErrorLog.e("Libre", "signed out of LibreLinkUp from Settings (confirmed)")
+            }
+        }
+        if (!st.isPatient || Parent.enabled(st)) ab.addView(Ui.button(this, "Sign out of LibreLinkUp") {
+            if (st.isPatient) Parent.ask(this, L.s("Sign out of LibreLinkUp")) { signOut() } else signOut()
         }, Ui.lp(top = Ui.dp(this, 10)))
         root.addView(ab)
 

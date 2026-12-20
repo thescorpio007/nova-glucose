@@ -138,9 +138,9 @@ class Tr {
     companion object {
         /** Build 97 — confirmation popup where Cancel is the default: Cancel is the big coloured button, tapping outside cancels,
          *  and the action button stays greyed out for 2 s so a double tap can't confirm. */
-        fun confirm(c: Context, title: String, msg: String, action: String, onYes: () -> Unit): AlertDialog {
+        fun confirm(c: Context, title: String, msg: String, action: String, cancel: String = L.s("Cancel"), onYes: () -> Unit): AlertDialog {
             val d = Builder(c).setTitle(title).setMessage(msg)
-                .setNegativeButton(L.s("Cancel"), null)
+                .setNegativeButton(cancel, null)
                 .setPositiveButton(action) { _, _ -> onYes() }.create()
             d.setCanceledOnTouchOutside(true)
             d.setOnShowListener {

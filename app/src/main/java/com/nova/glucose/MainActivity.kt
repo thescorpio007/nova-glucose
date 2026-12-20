@@ -32,6 +32,8 @@ class MainActivity : BaseActivity() {
     private lateinit var graph: GraphView
     private lateinit var advice: LinearLayout
     private lateinit var connectCard: LinearLayout
+    private var connectTitle: TextView? = null
+    private var connectText: TextView? = null
     private lateinit var folderCard: LinearLayout
     private lateinit var eatLine: TextView
     private lateinit var rangeBtn: TextView
@@ -252,8 +254,8 @@ class MainActivity : BaseActivity() {
         root.addView(folderCard, Ui.lp(top = Ui.dp(this, 12)))
 
         connectCard = Ui.card(this).apply {
-            addView(Ui.text(c(), "Connect LibreLinkUp", 17f, Ui.TEXT, true))
-            addView(Ui.text(c(), "Sign in with the LibreLinkUp follower account you use to see the patient's readings.", 14f, Ui.MUTED))
+            addView(Ui.text(c(), "Connect LibreLinkUp", 17f, Ui.TEXT, true).also { connectTitle = it })
+            addView(Ui.text(c(), "Sign in with the LibreLinkUp follower account you use to see the patient's readings.", 14f, Ui.MUTED).also { connectText = it })
             addView(Ui.button(c(), "Open Settings", true) { startActivity(Intent(c(), SettingsActivity::class.java)) }, Ui.lp(top = Ui.dp(c(), 10)))
         }
         root.addView(connectCard, Ui.lp(top = Ui.dp(this, 12)))
@@ -396,6 +398,11 @@ class MainActivity : BaseActivity() {
     @SuppressLint("SetTextI18n")
     private fun render(err: String?) {
         connectCard.visibility = if (st.loggedIn) View.GONE else View.VISIBLE
+        // build 99: after a sign-out the card turns red
+        val out = !st.loggedIn && st.raw.getLong("signed_out_at", 0L) > 0
+        if (out) { connectCard.background = Ui.round(0xFFCD2828.toInt(), Ui.dp(this, 16).toFloat())
+            connectTitle?.text = "⚠ " + L.s("Not signed in — no readings, no alarms on this phone"); connectTitle?.setTextColor(0xFFFFFFFF.toInt())
+            connectText?.text = L.s("Tap to sign in to LibreLinkUp again."); connectText?.setTextColor(0xFFFFFFFF.toInt()) }
         val folderOk = Vault.ready(this)
         folderCard.visibility = if (folderOk) View.GONE else View.VISIBLE
         folderText.text = if (st.loggedIn) "Choose it once so readings, meals, alerts, daily assessments and the backup are kept safe in Download."

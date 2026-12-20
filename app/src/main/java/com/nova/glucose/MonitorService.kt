@@ -44,6 +44,18 @@ class MonitorService : Service() {
 
         fun stop(c: Context) { c.stopService(Intent(c, MonitorService::class.java)) }
 
+        const val ID_SIGNED_OUT = 77
+        /** Build 99: after a sign-out, a permanent note until this phone signs in again. */
+        fun signedOutNote(c: Context) {
+            try {
+                channels(c)
+                val pi = PendingIntent.getActivity(c, 77, Intent(c, SettingsActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val n = android.app.Notification.Builder(c, Sounds.channel(c, "other"))
+                    .setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("⚠ " + L.s("Not signed in — no readings, no alarms on this phone"))
+                    .setContentText(L.s("Tap to sign in to LibreLinkUp again.")).setOngoing(true).setContentIntent(pi).build()
+                (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notifyLog(ID_SIGNED_OUT, n)
+            } catch (_: Exception) { }
+        }
         fun channels(c: Context) {
             if (Build.VERSION.SDK_INT < 26) return
             val nm = c.getSystemService(NotificationManager::class.java)
@@ -64,6 +76,7 @@ class MonitorService : Service() {
     override fun onCreate() {
         super.onCreate()
         channels(this)
+        if (Store(this).loggedIn) { (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ID_SIGNED_OUT); Store(this).raw.edit().remove("signed_out_at").apply() }
         goForeground(statusNote("Connecting to LibreLinkUp…"))
         wake = (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NovaGlucose:monitor").apply { setReferenceCounted(false) }
