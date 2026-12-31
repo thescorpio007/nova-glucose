@@ -359,7 +359,6 @@ class MainActivity : BaseActivity() {
         }
         gc.addView(gmiCard, Ui.lp(top = Ui.dp(this, 10)))
         pillCard = Ui.col(this, 12).apply { background = Ui.round(Ui.CARD2, Ui.dp(c(), 12).toFloat(), Ui.dp(c(), 1), 0x55F5A623) }
-        gc.addView(pillCard, Ui.lp(top = Ui.dp(this, 10)))
         root.addView(gc, Ui.lp(top = Ui.dp(this, 12)))
 
         // actions
@@ -395,6 +394,7 @@ class MainActivity : BaseActivity() {
         dr.addView(Ui.button(this, "📤 Share with doctor") { DoctorReport.pick(this) }, Ui.lp(0, weight = 1f))
         root.addView(dr, Ui.lp(top = Ui.dp(this, 8)))
         root.addView(Ui.button(this, "💬 Ask Nova AI", true) { startActivity(Intent(this, AiReviewActivity::class.java).putExtra("coach", true)) }, Ui.lp(top = Ui.dp(this, 8)))
+        root.addView(pillCard, Ui.lp(top = Ui.dp(this, 10)))   // 💊 build 103: pills summary under Ask Nova AI
 
         advice = Ui.card(this)
         root.addView(advice, Ui.lp(top = Ui.dp(this, 12)))

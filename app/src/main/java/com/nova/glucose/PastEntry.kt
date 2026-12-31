@@ -74,8 +74,13 @@ object PastEntry {
 
         fun renderChips() {
             chips.removeAllViews()
-            listOf("rapid" to "Rapid", "long" to "Long-acting", "meal" to "Meal only", Pills.KIND to "💊 Pills").forEach { (id, l) ->
-                chips.addView(Ui.chip(a, L.s(l), kind == id) { kind = id; renderChips() }, Ui.lp(-2, -2, end = Ui.dp(a, 6)))
+            // build 103: four equal buttons, same gaps, one line each
+            val opts = listOf("rapid" to "Rapid", "long" to "Long-acting", "meal" to "Meal only", Pills.KIND to "💊 Pills")
+            opts.forEachIndexed { i, (id, l) ->
+                chips.addView(Ui.chip(a, L.s(l), kind == id) { kind = id; renderChips() }.apply {
+                    setPadding(Ui.dp(a, 2), Ui.dp(a, 9), Ui.dp(a, 2), Ui.dp(a, 9)); textSize = 12.5f; maxLines = 1; isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, Ui.lp(0, -2, weight = 1f, end = if (i < opts.size - 1) Ui.dp(a, 6) else 0))
             }
             val isPill = kind == Pills.KIND
             pill.view.visibility = if (isPill) android.view.View.VISIBLE else android.view.View.GONE

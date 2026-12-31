@@ -206,7 +206,7 @@ object Pills {
         }.sortedByDescending { it.times }
     }
 
-    fun impactLine(r: Row): String = L.s("{0} times · usually around {1}").replace("{0}", "${r.times}").replace("{1}", r.usual) +
+    fun impactLine(r: Row): String = L.s(if (r.times == 1) "{0} time · usually around {1}" else "{0} times · usually around {1}").replace("{0}", "${r.times}").replace("{1}", r.usual) +
         if (r.after != null && r.without != null) "\n" + L.s("Average glucose 2 h after: {0} · same hours on days without: {1}").replace("{0}", "${r.after}").replace("{1}", "${r.without}") +
             " (" + L.s(if (kotlin.math.abs(r.after - r.without) < 15) "small difference, not conclusive" else "difference seen — discuss with the care team") + ")"
         else if (r.after != null) "\n" + L.s("Average glucose 2 h after: {0}").replace("{0}", "${r.after}") else ""
