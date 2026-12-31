@@ -99,6 +99,7 @@ class MainActivity : BaseActivity() {
     private lateinit var avgBox: Pair<LinearLayout, TextView>
     private lateinit var periodExtra: TextView
     private lateinit var gmiCard: LinearLayout
+    private lateinit var pillCard: LinearLayout
     private var offset = 0
     private lateinit var folderText: TextView
     private var snap: Snapshot? = null
@@ -331,7 +332,8 @@ class MainActivity : BaseActivity() {
         zoomRow.addView(Ui.smallButton(this, "↺ " + L.s("Reset")) { graph.resetZoom() }, Ui.lp(-2, Ui.dp(this, 32)))
         gc.addView(zoomRow, Ui.lp(top = Ui.dp(this, 8)))
         graph = GraphView(this).apply {
-            onMark = { t -> MarkHistory.show(this@MainActivity, t) }
+            onMark = { t -> val p = Db.get(this@MainActivity).pills(t, t).firstOrNull()
+                if (p != null) Pills.edit(this@MainActivity, p.id) { refresh() } else MarkHistory.show(this@MainActivity, t) }
             onIncident = { id -> IncidentActivity.open(this@MainActivity, id) }
             onZoom = { z, a, b ->
                 zoomRow.visibility = if (z) View.VISIBLE else View.GONE
@@ -356,6 +358,8 @@ class MainActivity : BaseActivity() {
             background = Ui.round(Ui.CARD2, Ui.dp(c(), 12).toFloat(), Ui.dp(c(), 1), 0x552EC4B6)
         }
         gc.addView(gmiCard, Ui.lp(top = Ui.dp(this, 10)))
+        pillCard = Ui.col(this, 12).apply { background = Ui.round(Ui.CARD2, Ui.dp(c(), 12).toFloat(), Ui.dp(c(), 1), 0x55F5A623) }
+        gc.addView(pillCard, Ui.lp(top = Ui.dp(this, 10)))
         root.addView(gc, Ui.lp(top = Ui.dp(this, 12)))
 
         // actions
@@ -512,6 +516,7 @@ class MainActivity : BaseActivity() {
         val allDoses = db.doses(a, b)
         graph.doses = allDoses.filter { it.kind == "rapid" }.map { it.ts }
         graph.longs = allDoses.filter { it.kind == "long" }.map { it.ts }
+        graph.pills = db.pills(a, b).map { it.ts }
         graph.incidents = db.incidents(a, b)
         val fc = try { Forecast.compute(this) } catch (_: Exception) { null }
         renderForecast(fc)
@@ -530,6 +535,21 @@ class MainActivity : BaseActivity() {
         avgBox.second.text = s?.let { "${it.avg} mg/dL" } ?: "–"
         periodExtra.text = s?.let { "Below ${st.low}: ${it.below}% · above ${st.high}: ${it.above}% · low episodes: ${it.lowEpisodes} · lowest ${it.min} · highest ${it.max}" } ?: ""
         renderGmi()
+        renderPills()
+    }
+
+    /** 💊 build 102: pills & supplements of the last 14 days with the glucose around them (observed averages only). */
+    private fun renderPills() {
+        pillCard.removeAllViews()
+        val rows = try { Pills.impact(this, 14) } catch (_: Exception) { emptyList() }
+        if (rows.isEmpty()) { pillCard.visibility = View.GONE; return }
+        pillCard.visibility = View.VISIBLE
+        pillCard.addView(Ui.text(this, "💊 " + L.s("Pills & supplements · last 14 days"), 12f, Ui.MUTED))
+        rows.take(6).forEach { r ->
+            pillCard.addView(Ui.text(this, r.name + if (r.amount.isNotBlank()) " · ${r.amount}" else "", 14f, 0xFFF5A623.toInt(), true).apply { setPadding(0, Ui.dp(context, 6), 0, 0) })
+            pillCard.addView(Ui.text(this, Pills.impactLine(r), 12f, Ui.TEXT))
+        }
+        pillCard.addView(Ui.text(this, L.s("Observed averages only — not proof of an effect. Nova never suggests doses or medicine changes."), 11f, Ui.MUTED).apply { setPadding(0, Ui.dp(context, 6), 0, 0) })
     }
 
     private fun renderGmi() {

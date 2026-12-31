@@ -109,6 +109,7 @@ object AiData {
             inc.takeIf { it.isNotEmpty() }?.joinToString(" · ") { "Incident: ${it.kind}" + if (it.ongoing) " (ongoing)" else "" },
             "Profile: ${st.aboutLine()}".take(160),
             Sensor.aiText(c).trim().takeIf { it.isNotBlank() },
+            db.pills(a).takeIf { it.isNotEmpty() }?.let { l -> "💊 Today: " + l.sortedBy { it.ts }.joinToString(" · ") { Pills.label(it) } },
             WatchData.aiNow(c).trim().takeIf { it.isNotBlank() })
     }
 
@@ -138,6 +139,7 @@ object AiData {
             if (doses.isNotEmpty()) append("Insulin given (as entered by the family): " + doseLines(doses, hm) + "\n")
             if (st.eatAt > now) append("An eat timer is running: the patient should start eating at ${hm.format(Date(st.eatAt))}.\n")
             append(Incidents.context(c))
+            try { append(Pills.aiText(c, maxOf(1, (hours + 23) / 24))) } catch (_: Exception) { }
             append(WatchData.aiNow(c))
         }
     }
@@ -181,6 +183,7 @@ object AiData {
             val inc = db.incidents(start, now)
             if (inc.isNotEmpty()) append("Incidents: " + inc.joinToString("; ") { "${it.kind} ${Incidents.period(it)}" + if (it.details.isNotBlank()) " (${it.details})" else "" } + "\n")
             try { append(Sensor.aiText(c)) } catch (_: Exception) { }
+            try { append(Pills.aiText(c, maxOf(days, 14))) } catch (_: Exception) { }
             append(WatchData.aiPeriod(c, days))
         }
     }

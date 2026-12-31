@@ -88,7 +88,8 @@ class LogbookActivity : BaseActivity() {
         list.removeAllViews()
         val db = Db.get(this)
         val meals = db.meals()
-        val doses = db.doses(meals.lastOrNull()?.ts?.minus(24 * 3600_000L) ?: (System.currentTimeMillis() - 90L * 24 * 3600_000))
+        val from0 = meals.lastOrNull()?.ts?.minus(24 * 3600_000L) ?: (System.currentTimeMillis() - 90L * 24 * 3600_000)
+        val doses = db.doses(from0) + db.pills(from0)
         if (meals.isEmpty() && doses.isEmpty()) {
             list.addView(Ui.card(this).apply {
                 addView(Ui.text(context, "No meals yet. Use \"Carbs from photo / video\" and tap Save to logbook.", 14f, Ui.MUTED))
@@ -158,12 +159,31 @@ class LogbookActivity : BaseActivity() {
     }
 
     private fun del(what: String, table: String, id: Long, ts: Long, go: () -> Unit) = Parent.guardOwn(this, L.s("Enter the PIN to delete an entry."), table, id, ts) { own ->
-        Tr.Builder(this).setTitle("🗑 " + L.s("Delete this entry?")).setMessage(what + "\n\n" + L.s("It is removed from all family phones."))
-            .setPositiveButton("Delete") { _, _ -> go(); if (own) try { Chat.send(this, "🗑 " + L.s("deleted") + ": " + what) } catch (_: Exception) { }
-                FamilySync.kick(this); Ui.toast(this, "Deleted"); render() }.setNegativeButton("Cancel", null).show() }
+        Tr.confirm(this, "🗑 " + L.s("Delete this entry?"), what + "\n\n" + L.s("It is removed from all family phones."), L.s("Delete")) {
+            go(); if (own) try { Chat.send(this, "🗑 " + L.s("deleted") + ": " + what) } catch (_: Exception) { }
+            FamilySync.kick(this); Ui.toast(this, "Deleted"); render() } }
 
     /** R (rapid) or L (long-acting) entry, with ✏️ Edit and 🗑 Delete. */
+    /** 💊 pill / supplement entry (build 102), with ✏️ Edit and 🗑 Delete. */
+    private fun pillCard(d: Dose, fmt: java.text.SimpleDateFormat): LinearLayout {
+        val db = Db.get(this); val p = Pills.parse(d)
+        val card = Ui.card(this)
+        card.addView(Ui.text(this, fmt.format(Date(d.ts)), 12f, Ui.MUTED))
+        card.addView(Ui.text(this, "💊  " + Pills.label(d), 15f, 0xFFF5A623.toInt(), true))
+        val more = listOfNotNull(if (d.mgAt > 0) L.s("glucose then {0} mg/dL").replace("{0}", "${d.mgAt}") else null,
+            db.who("insulin", d.id).takeIf { it.isNotBlank() }?.let { L.s("by {0}").replace("{0}", it) }).joinToString(" · ")
+        if (more.isNotBlank()) card.addView(Ui.text(this, more, 13f, Ui.MUTED))
+        if (p.note.isNotBlank()) card.addView(Ui.text(this, "Note: ${p.note}", 12f, Ui.MUTED))
+        val btns = Ui.row(this)
+        btns.addView(Ui.smallButton(this, "✏️ Edit") { Pills.edit(this, d.id) { render() } }, Ui.lp(-2, Ui.dp(this, 36), end = Ui.dp(this, 8)))
+        btns.addView(Ui.smallButton(this, "🗑 Delete") { del("💊 ${fmt.format(Date(d.ts))} · ${Pills.label(d)}", "insulin", d.id, d.ts) { db.deleteDose(d.id) } }, Ui.lp(-2, Ui.dp(this, 36)))
+        card.addView(btns, Ui.lp(top = Ui.dp(this, 8)))
+        card.setOnClickListener { Pills.edit(this, d.id) { render() } }
+        return card
+    }
+
     private fun doseCard(d: Dose, fmt: java.text.SimpleDateFormat): LinearLayout {
+        if (d.kind == Pills.KIND) return pillCard(d, fmt)
         val st = Store(this); val db = Db.get(this)
         val card = Ui.card(this)
         val rapid = d.kind == "rapid"

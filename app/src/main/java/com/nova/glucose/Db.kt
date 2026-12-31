@@ -267,15 +267,20 @@ class Db private constructor(c: Context) : SQLiteOpenHelper(c, "nova_glucose.db"
 
     fun upd(t: String, id: Long): Long = readableDatabase.rawQuery("SELECT upd FROM $t WHERE id = ?", arrayOf(id.toString())).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
-    fun doses(from: Long = 0, to: Long = Long.MAX_VALUE): List<Dose> {
+    /** Insulin doses only — 💊 pills (kind "pill", build 102) are left out unless [pills] (backup) or read with [pills]. */
+    fun doses(from: Long = 0, to: Long = Long.MAX_VALUE, pills: Boolean = false): List<Dose> {
         val out = mutableListOf<Dose>()
-        readableDatabase.rawQuery("SELECT id, ts, kind, units, carbs, wait_min, mg_at, note FROM insulin WHERE ts >= ? AND ts <= ? ORDER BY ts DESC",
+        readableDatabase.rawQuery("SELECT id, ts, kind, units, carbs, wait_min, mg_at, note FROM insulin WHERE ts >= ? AND ts <= ?" +
+            (if (pills) "" else " AND kind != 'pill'") + " ORDER BY ts DESC",
             arrayOf(from.toString(), to.toString())).use { c ->
             while (c.moveToNext()) out += Dose(c.getLong(0), c.getLong(1), c.getString(2) ?: "rapid", c.getDouble(3),
                 c.getInt(4), c.getInt(5), c.getInt(6), c.getString(7) ?: "")
         }
         return out
     }
+
+    /** 💊 pills & supplements, newest first. */
+    fun pills(from: Long = 0, to: Long = Long.MAX_VALUE): List<Dose> = doses(from, to, pills = true).filter { it.kind == Pills.KIND }
 
     fun hasDoseAt(ts: Long): Boolean =
         readableDatabase.rawQuery("SELECT 1 FROM insulin WHERE ts = ?", arrayOf(ts.toString())).use { it.moveToFirst() }

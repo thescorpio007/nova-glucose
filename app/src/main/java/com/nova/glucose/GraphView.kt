@@ -30,6 +30,7 @@ class GraphView(c: Context) : View(c) {
     var doses: List<Long> = emptyList()
     var forecast: List<Forecast.Point> = emptyList()      // 🔮 next 60 min (dotted line + band)
     var longs: List<Long> = emptyList()      // long-acting insulin: "L"
+    var pills: List<Long> = emptyList()      // 💊 pills & supplements (build 102)
     /** Tap on an M or I mark: time of the meal/dose. */
     var onMark: ((Long) -> Unit)? = null
     var incidents: List<Incident> = emptyList()
@@ -41,7 +42,7 @@ class GraphView(c: Context) : View(c) {
 
     private fun markAt(ex: Float, ey: Float): Long? {
         if (onMark == null || mode == "m" || ey > markBottom + 10 * d) return null
-        val hit = (meals + doses + longs).filter { it in t0..t1 }.minByOrNull { kotlin.math.abs(xOf(it) - ex) } ?: return null
+        val hit = (meals + doses + longs + pills).filter { it in t0..t1 }.minByOrNull { kotlin.math.abs(xOf(it) - ex) } ?: return null
         return if (kotlin.math.abs(xOf(hit) - ex) < 22 * d) hit else null
     }
 
@@ -344,6 +345,12 @@ class GraphView(c: Context) : View(c) {
         doses.filter { it in t0..t1 }.forEach { cv.drawText("R", x(it) - 3 * d, top + 10 * d, mark) }
         longs.filter { it in t0..t1 }.forEach { t -> val near = doses.any { kotlin.math.abs(x(it) - x(t)) < 12 * d }
             cv.drawText("L", x(t) - 3 * d + (if (near) 12 * d else 0f), top + 10 * d, mark) }
+        // 💊 pills: orange dashed line + pill sign
+        if (pills.isNotEmpty()) {
+            val pl = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF5A623.toInt(); strokeWidth = 1.2f * d; pathEffect = android.graphics.DashPathEffect(floatArrayOf(4 * d, 4 * d), 0f) }
+            val pt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12 * d }
+            pills.filter { it in t0..t1 }.forEach { t -> cv.drawLine(x(t), top + 14 * d, x(t), bottom, pl); cv.drawText("💊", x(t) - 7 * d, top + 10 * d, pt) }
+        }
 
         val path = Path()
         var prev: Reading? = null

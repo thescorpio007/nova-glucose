@@ -109,6 +109,7 @@ object EditEntry {
     fun open(a: Activity, doseId: Long?, mealId: Long?, done: () -> Unit) {
         val db = Db.get(a)
         val d = doseId?.let { db.dose(it) }
+        if (d != null && d.kind == Pills.KIND) { Pills.edit(a, d.id, done); return }
         if (d != null && d.kind != "rapid") { dose(a, d.id, done); return }
         combined(a, d, mealId?.let { db.meal(it) }, done)
     }

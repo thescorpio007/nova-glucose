@@ -57,19 +57,32 @@ object PastEntry {
         val urow = Ui.row(a).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
         urow.addView(units, Ui.lp(0, -2, weight = 1f, end = Ui.dp(a, 8))); urow.addView(toggle.view)
         root.addView(unitsL); root.addView(urow)
+        root.removeView(unitsL); root.removeView(urow)
+        val unitsBox = Ui.col(a).apply { addView(unitsL); addView(urow) }
+        // 💊 build 102: pills & supplements
+        val pill = Pills.panel(a)
+        root.addView(unitsBox); root.addView(pill.view)
         val carbsL = Ui.text(a, "Carbs eaten (approx)", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(a, 12), 0, Ui.dp(a, 4)) }
         val carbsH = Ui.text(a, "", 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(a, 4), 0, 0) }
-        root.addView(carbsL); root.addView(carbs); root.addView(carbsH)
+        val carbsBox = Ui.col(a).apply { addView(carbsL); addView(carbs); addView(carbsH) }
+        root.addView(carbsBox)
         root.addView(Ui.text(a, "Note (optional)", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(a, 12), 0, Ui.dp(a, 4)) })
         root.addView(note)
+        val noteHint = note.hint
         root.addView(Ui.text(a, "The glucose at that time is filled in from the readings.", 12f, Ui.MUTED).apply {
             setPadding(0, Ui.dp(a, 10), 0, 0) })
 
         fun renderChips() {
             chips.removeAllViews()
-            listOf("rapid" to "Rapid", "long" to "Long-acting", "meal" to "Meal only").forEach { (id, l) ->
-                chips.addView(Ui.chip(a, l, kind == id) { kind = id; renderChips() }, Ui.lp(-2, -2, end = Ui.dp(a, 8)))
+            listOf("rapid" to "Rapid", "long" to "Long-acting", "meal" to "Meal only", Pills.KIND to "💊 Pills").forEach { (id, l) ->
+                chips.addView(Ui.chip(a, L.s(l), kind == id) { kind = id; renderChips() }, Ui.lp(-2, -2, end = Ui.dp(a, 6)))
             }
+            val isPill = kind == Pills.KIND
+            pill.view.visibility = if (isPill) android.view.View.VISIBLE else android.view.View.GONE
+            // pills: insulin units, Meal / Correction and carbs stay visible but grey and unusable
+            fun grey(v: android.view.View, off: Boolean) { v.alpha = if (off) 0.28f else 1f; setEnabledDeep(v, !off) }
+            grey(unitsBox, isPill); grey(carbsBox, isPill)
+            note.hint = if (isPill) L.s("Note, e.g. after breakfast") else noteHint
             val ins = kind != "meal"
             unitsL.visibility = if (ins) android.view.View.VISIBLE else android.view.View.GONE
             units.visibility = unitsL.visibility
@@ -88,6 +101,14 @@ object PastEntry {
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val ts = cal.timeInMillis
                 if (ts > System.currentTimeMillis() + 60_000) { Ui.toast(a, "Time is in the future"); return@setOnClickListener }
+                if (kind == Pills.KIND) {
+                    val v = Pills.read(a, pill) ?: return@setOnClickListener
+                    val db = Db.get(a)
+                    db.addDose(Dose(0, ts, Pills.KIND, v.second, 0, 0, db.near(ts)?.mg ?: 0, Pills.encode(v.first, v.third, note.text.toString().trim())))
+                    FamilySync.kick(a)
+                    Ui.toast(a, "Saved at " + SimpleDateFormat("HH:mm", L.loc()).format(cal.time))
+                    d.dismiss(); done(); return@setOnClickListener
+                }
                 val u = units.text.toString().replace(',', '.').toDoubleOrNull()
                 val c = if (kind == "long") 0 else if (kind == "rapid") Carbs.parse(carbs.text.toString(), note.text.toString()) else Carbs.parse(carbs.text.toString())
                 val n = note.text.toString().trim()
@@ -109,6 +130,11 @@ object PastEntry {
             }
         }
         d.show()
+    }
+
+    private fun setEnabledDeep(v: android.view.View, on: Boolean) {
+        v.isEnabled = on
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) setEnabledDeep(v.getChildAt(i), on)
     }
 
     @Suppress("unused") private val keep = LinearLayout::class

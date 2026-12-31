@@ -64,7 +64,7 @@ object Backup {
                 .apply { if (ai != null) { put("aiItems", ai.first); put("aiCarbs", ai.second) } })
         }
         val ds = org.json.JSONArray()
-        db.doses().forEach { d ->
+        db.doses(pills = true).forEach { d ->
             ds.put(JSONObject().put("gid", db.gid("insulin", d.id)).put("upd", db.upd("insulin", d.id)).put("ts", d.ts).put("kind", d.kind).put("units", d.units).put("carbs", d.carbs)
                 .put("wait", d.waitMin).put("mgAt", d.mgAt).put("note", d.note))
         }
@@ -158,7 +158,7 @@ object Backup {
         val nr = d.getJSONArray("readings").length(); val nm = d.getJSONArray("meals").length(); val nd = d.getJSONArray("doses").length()
         require(nr == db.readings(0).size) { "readings count differs" }
         require(nm == db.meals(1_000_000).size) { "meals count differs" }
-        require(nd == db.doses().size) { "doses count differs" }
+        require(nd == db.doses(pills = true).size) { "doses count differs" }
         return "✓ $nSet settings · $secretsNote · $nr readings · $nm meals · $nd doses"
     }
 

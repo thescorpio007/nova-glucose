@@ -286,6 +286,17 @@ object DoctorReport {
         if (evRows.size == 1) evRows += listOf("–", "No events", "", "")
         table(doc, evRows, listOf(130f, 100f, 130f, 163f), Color.rgb(252, 235, 235))
 
+        // 💊 build 102
+        val pillRows = Pills.impact(c, days, now)
+        if (pillRows.isNotEmpty()) {
+            h2(doc, "Pills & supplements (as entered by the family)")
+            val pr = mutableListOf(listOf("Pill / supplement", "Times · usual time", "Avg glucose 2 h after", "Same hours, days without"))
+            pillRows.take(20).forEach { r -> pr += listOf((r.name + if (r.amount.isNotBlank()) " ${r.amount}" else "").take(34), "${r.times} · ~${r.usual}",
+                r.after?.toString() ?: "–", r.without?.toString() ?: "–") }
+            table(doc, pr, listOf(170f, 110f, 120f, 123f), Color.rgb(253, 240, 220))
+            text(doc, "Observed averages only — not proof of an effect. Nova never suggests doses or medicine changes.", paint(8f, muted))
+        }
+
         h2(doc, "Incidents (illness and other events)")
         val incRows = mutableListOf(listOf("From", "Until", "Incident", "Details and prescription"))
         db.incidents(start, now).sortedBy { it.ts }.take(30).forEach { i ->
